@@ -78,6 +78,71 @@
     return { canvas, ctx, constraints, stream };
   }
 
+  // Replaces the microphone and the recorder with fakes. Every microphone request is counted.
+  function fakeMic(w) {
+    const calls = [];
+    const tracks = [];
+    const devices = {
+      getUserMedia: async constraints => {
+        calls.push(JSON.parse(JSON.stringify(constraints)));
+        const track = { kind: "audio", stopped: false, stop() { this.stopped = true; } };
+        tracks.push(track);
+        return { getTracks: () => [track], getVideoTracks: () => [], getAudioTracks: () => [track], removeTrack() {} };
+      }
+    };
+    Object.defineProperty(w.navigator, "mediaDevices", { configurable: true, value: devices });
+    w.MediaRecorder = class {
+      constructor(stream, options) { this.mimeType = (options && options.mimeType) || "audio/webm"; this.state = "inactive"; }
+      static isTypeSupported(type) { return type.startsWith("audio/webm"); }
+      start() { this.state = "recording"; }
+      stop() {
+        this.state = "inactive";
+        const blob = new w.Blob(["fake-audio"], { type: this.mimeType });
+        w.setTimeout(() => { if (this.ondataavailable) this.ondataavailable({ data: blob }); if (this.onstop) this.onstop(); }, 0);
+      }
+    };
+    return { calls, tracks };
+  }
+
+  function press(w, element) {
+    element.dispatchEvent(new w.PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerId: 1, button: 0, pointerType: "touch" }));
+  }
+
+  function lift(w, element) {
+    element.dispatchEvent(new w.PointerEvent("pointerup", { bubbles: true, cancelable: true, pointerId: 1, button: 0, pointerType: "touch" }));
+  }
+
+  // Transcription answers come from `texts` in order; each waits for `delay(n)` ms first.
+  // Responses API calls are recorded in `bodies` and answered as hints or final feedback.
+  function speechServer(w, texts, delay) {
+    const transcriptions = [];
+    const bodies = [];
+    w.fetch = async (url, init) => {
+      if (String(url).includes("/audio/transcriptions")) {
+        const index = transcriptions.length;
+        transcriptions.push(init);
+        const wait = delay ? delay(index) : 0;
+        if (wait && typeof wait.then === "function") await wait;
+        else if (wait) await new Promise(resolve => w.setTimeout(resolve, wait));
+        return { ok: true, status: 200, json: async () => ({ text: texts[index] || "", languages: [{ code: "ko" }] }) };
+      }
+      const body = JSON.parse(init.body);
+      bodies.push(body);
+      if (/다 마쳤다/u.test(JSON.stringify(body))) {
+        return fakeResponse([message({ reading: "", underlined: "", circled_cell: "", feedback: [{ aspect: "근거", observation: "표의 숫자를 말했어요.", message: "그 숫자가 주장을 어떻게 받치나요?", keywords: [] }] })]);
+      }
+      return fakeResponse([message({ reading: "", finished: false, hint: { aspect: "근거", message: "표에서 숫자 하나를 더 찾아볼까요?", keywords: [] } })]);
+    };
+    return { transcriptions, bodies };
+  }
+
+  async function speak(w, talk, ms) {
+    press(w, talk);
+    await waitFor(() => w.CoachApp.speech.recording, 3000, "녹음 시작");
+    await sleep(ms);
+    lift(w, talk);
+  }
+
   async function brightness(url, x, y) {
     const image = new Image();
     image.src = url;
@@ -529,6 +594,179 @@
     assert(banner.hidden, "검토를 고른 뒤에도 배너가 남았어요.");
     await waitFor(() => !d.getElementById("readingBlock").hidden, 5000, "배너에서 시작한 전체 피드백");
     assert(d.getElementById("reading").value === text, "검토한 글이 쓴 글과 달라요.");
+  });
+
+  await test("추가: 말로 하기는 키가 없으면 마이크를 켜지 않고, 누르는 동안만 녹음하며, 받아쓰기가 끝나면 녹음을 지운다", async () => {
+    const { w, d } = await loadApp();
+    const mic = fakeMic(w);
+    let release = null;
+    const held = new Promise(resolve => { release = resolve; });
+    const server = speechServer(w, ["학교 앞에 차가 많다.", "두 번째 말", "세 번째 말"], index => index === 0 ? held : 0);
+    const talk = d.getElementById("talk");
+    const status = d.getElementById("talkStatus");
+    d.getElementById("tab-speech").click();
+    assert(talk.disabled && !d.getElementById("talkLock").hidden, "키 없이 말하기 버튼이 켜져 있어요.");
+    press(w, talk); await sleep(800); lift(w, talk);
+    assert(mic.calls.length === 0, "키 없이 마이크를 요청했어요.");
+
+    d.getElementById("apiKey").value = "sk-test";
+    d.getElementById("applyKey").click();
+    assert(!talk.disabled && d.getElementById("talkLock").hidden, "키를 적용해도 말하기 버튼이 잠겨 있어요.");
+    d.getElementById("tab-keyboard").click();
+    typeInto(w, d.getElementById("essay"), "키보드로 쓰는 중이에요.", false);
+    d.getElementById("tab-speech").click();
+    assert(mic.calls.length === 0, "버튼을 누르기 전에 마이크를 요청했어요.");
+
+    press(w, talk);
+    await waitFor(() => w.CoachApp.speech.recording && mic.calls.length === 1, 3000, "녹음 시작");
+    assert(mic.calls[0].audio && mic.calls[0].video === false, "마이크만 요청하지 않았어요: " + JSON.stringify(mic.calls[0]));
+    assert(talk.classList.contains("recording"), "녹음 중 표시가 없어요.");
+    await sleep(1500);
+    lift(w, talk);
+    await waitFor(() => server.transcriptions.length === 1, 3000, "받아쓰기 요청");
+    assert(mic.tracks.every(track => track.stopped) && !w.CoachApp.speech.recording, "손을 뗀 뒤에도 마이크가 켜져 있어요.");
+    const form = server.transcriptions[0].body;
+    assert(server.transcriptions[0].headers.Authorization === "Bearer sk-test", "키가 실리지 않았어요.");
+    assert(form.get("model") === "gpt-transcribe", "받아쓰기 모델이 달라요: " + form.get("model"));
+    assert(form.getAll("languages[]").join() === "ko", "언어 힌트가 달라요.");
+    assert(/부산·경상도/u.test(form.get("prompt")) && /\[판독 보류\]/u.test(form.get("prompt")), "사투리 도움 설명이 빠졌어요: " + form.get("prompt"));
+    assert(form.getAll("keywords[]").includes("후문 삼거리"), "과제 표의 낱말이 빠졌어요: " + form.getAll("keywords[]"));
+    assert(form.get("file") && form.get("file").size > 0 && /\.webm$/u.test(form.get("file").name), "녹음 파일이 실리지 않았어요.");
+    assert(w.CoachApp.speech.heldAudio === 1, "받아쓰는 동안 붙잡은 녹음 수가 달라요: " + w.CoachApp.speech.heldAudio);
+    release();
+    await waitFor(() => d.querySelector("#utterances textarea"), 3000, "받아쓴 말");
+    assert(w.CoachApp.speech.heldAudio === 0, "받아쓰기가 끝났는데 녹음이 남아 있어요.");
+    let stored = 0;
+    try { stored = w.localStorage.length + w.sessionStorage.length; } catch (error) { stored = 0; }
+    assert(stored === 0, "기기 저장소에 무언가 남았어요.");
+
+    press(w, talk); await sleep(200); lift(w, talk); await sleep(300);
+    assert(server.transcriptions.length === 1 && /너무 짧아서/u.test(status.textContent), "짧게 누른 녹음이 전송됐어요.");
+
+    press(w, talk);
+    await waitFor(() => w.CoachApp.speech.recording, 3000, "긴 녹음 시작");
+    await sleep(61000);
+    await waitFor(() => server.transcriptions.length === 2, 3000, "60초 자동 멈춤");
+    assert(!w.CoachApp.speech.recording && mic.tracks.every(track => track.stopped), "60초가 지나도 녹음이 이어졌어요.");
+    lift(w, talk);
+    await sleep(300);
+    assert(server.transcriptions.length === 2, "60초 뒤 손을 뗄 때 한 번 더 보냈어요.");
+
+    press(w, talk);
+    await waitFor(() => w.CoachApp.speech.recording, 3000, "탭 이동 전 녹음");
+    d.getElementById("tab-keyboard").click();
+    await sleep(300);
+    assert(!w.CoachApp.speech.recording && mic.tracks.every(track => track.stopped) && server.transcriptions.length === 2, "탭을 옮겨도 녹음이 이어지거나 전송됐어요.");
+  });
+
+  await test("추가: 확인하지 않은 받아쓰기는 기록·검색·힌트에 들어가지 않고, 고친 낱말은 다음 받아쓰기 힌트가 된다", async () => {
+    const S = window.SpeechCoach;
+    const found = S.gloss("차가 억수로 마이 다닌다 아이가.").map(item => item.dialect + "=" + item.standard);
+    assert(found.includes("억수로=매우") && found.includes("마이=많이") && found.some(item => item.startsWith("아이가=")), "사투리 풀이가 달라요: " + found);
+    assert(S.gloss("마이크를 켰다. 이모가 왔다. 부모님").length === 0, "표준어 낱말을 사투리로 풀었어요.");
+    assert(S.learnWords("후믄 삼거리에 차가", "후문 삼거리에 차가").join() === "후문", "고친 낱말을 찾지 못했어요.");
+    const cleaned = S.keywords({ table: "구분,지난해\n<정문>\n앞,1" }, ["줄\n바꿈"], true);
+    assert(cleaned.every(word => !/[<>\r\n]/u.test(word)), "허용되지 않는 문자가 키워드에 남았어요: " + cleaned);
+    assert(!/부산/u.test(S.transcriptionPrompt({ topic: "x" }, false)) && S.keywords({ table: "" }, ["후문"], false).length === 0, "도움을 꺼도 사투리 설명이나 고친 낱말이 실려요.");
+
+    const { w, d } = await loadApp();
+    fakeMic(w);
+    const server = speechServer(w, [
+      "후믄 삼거리에 차가 억수로 마이 다닌다 아이가 [불분명]",
+      "버릴 말 비밀문구",
+      "그래서 신호등을 늘려야 합니다 끝.",
+      "도움 끈 뒤의 말"
+    ]);
+    d.getElementById("apiKey").value = "sk-test";
+    d.getElementById("applyKey").click();
+    d.getElementById("tab-speech").click();
+    const talk = d.getElementById("talk");
+
+    await speak(w, talk, 1000);
+    await waitFor(() => d.querySelectorAll("#utterances textarea").length === 1, 3000, "첫 받아쓰기");
+    await speak(w, talk, 1000);
+    await waitFor(() => d.querySelectorAll("#utterances textarea").length === 2, 3000, "두 번째 받아쓰기");
+    const cards = d.querySelectorAll("#utterances .utterance");
+    const first = cards[0];
+    assert(first.querySelector("textarea").value.includes("[판독 보류]"), "애매한 곳이 판독 보류로 남지 않았어요.");
+    assert(/\[판독 보류\] 1곳/u.test(first.textContent), "판독 보류 안내가 없어요.");
+    assert(/억수로 → 매우/u.test(first.textContent) && /사투리 풀이/u.test(first.textContent), "사투리 풀이가 보이지 않아요.");
+    const store = w.CoachApp.feedback;
+    assert(store.records.length === 0 && store.search("억수로").length === 0 && store.search("비밀문구").length === 0, "확인 전 받아쓰기가 기록됐어요.");
+    d.getElementById("search").value = "억수로";
+    d.getElementById("search").dispatchEvent(new w.Event("input"));
+    assert(/찾는 문장이 없어요/u.test(d.getElementById("records").textContent), "교사 기록에 확인 전 받아쓰기가 보였어요.");
+    await sleep(2000);
+    assert(server.bodies.length === 0, "확인 전에 분석 요청이 나갔어요.");
+
+    Array.from(cards[1].querySelectorAll("button")).find(b => b.textContent === "버리기").click();
+    assert(d.querySelectorAll("#utterances .utterance").length === 1, "버린 받아쓰기가 남았어요.");
+    first.querySelector("textarea").value = "후문 삼거리에 차가 억수로 마이 다닌다 아이가.";
+    Array.from(first.querySelectorAll("button")).find(b => b.textContent === "확인했어요").click();
+    assert(w.CoachApp.speech.spoken.join() === "후문 삼거리에 차가 억수로 마이 다닌다 아이가.", "확인한 말이 쌓이지 않았어요.");
+    assert(w.CoachApp.speech.learned.includes("후문"), "고친 낱말을 익히지 않았어요: " + w.CoachApp.speech.learned);
+    await waitFor(() => server.bodies.length === 1, 5000, "확인 후 힌트 요청");
+    const hintText = JSON.stringify(server.bodies[0]);
+    assert(hintText.includes("후문 삼거리에 차가 억수로") && hintText.includes("방언, 억양, 말투는 고칠 점으로 말하지 않는다") && hintText.includes("억수로=매우"), "힌트 요청에 확인한 말이나 사투리 규칙이 빠졌어요.");
+    assert(!hintText.includes("비밀문구") && !hintText.includes("후믄"), "버리거나 고치기 전 말이 힌트 요청에 들어갔어요.");
+    await waitFor(() => /표에서 숫자 하나를/u.test(d.getElementById("hints").textContent), 3000, "말하기 힌트 표시");
+    assert(store.records.length === 0, "다 말하기 전에 기록됐어요.");
+
+    await speak(w, talk, 1000);
+    await waitFor(() => server.transcriptions.length === 3, 3000, "세 번째 받아쓰기 요청");
+    assert(server.transcriptions[2].body.getAll("keywords[]").includes("후문"), "고친 낱말이 다음 받아쓰기 힌트에 없어요.");
+    await waitFor(() => d.querySelectorAll("#utterances textarea").length === 1, 3000, "세 번째 받아쓰기");
+    Array.from(d.querySelectorAll("#utterances button")).find(b => b.textContent === "확인했어요").click();
+    await waitFor(() => !d.getElementById("readingBlock").hidden, 5000, "끝이라고 말한 뒤 전체 피드백");
+    const reading = d.getElementById("reading").value;
+    assert(reading === "후문 삼거리에 차가 억수로 마이 다닌다 아이가. 그래서 신호등을 늘려야 합니다", "전체 피드백에 쓴 말이 달라요: " + reading);
+    assert(JSON.stringify(server.bodies[server.bodies.length - 1]).includes("학생이 다 말한 내용"), "전체 피드백이 말하기로 요청되지 않았어요.");
+    assert(store.records.length === 0, "전체 피드백을 확인하기 전에 기록됐어요.");
+    d.getElementById("confirm").click();
+    assert(store.records.length === 1 && store.search("신호등").length === 1 && store.search("비밀문구").length === 0, "확인한 말만 기록되지 않았어요.");
+
+    d.getElementById("dialectHelp").checked = false;
+    await speak(w, talk, 1000);
+    await waitFor(() => server.transcriptions.length === 4, 3000, "도움 끈 받아쓰기 요청");
+    const plain = server.transcriptions[3].body;
+    assert(!/부산/u.test(plain.get("prompt")) && !plain.getAll("keywords[]").includes("후문"), "도움을 꺼도 사투리 설명이나 고친 낱말이 실렸어요.");
+  });
+
+  await test("추가: 받아쓰기가 31초 늦어도 말하기 버튼과 글쓰기가 멈추지 않는다", async () => {
+    const { w, d } = await loadApp();
+    const mic = fakeMic(w);
+    const server = speechServer(w, ["늦게 온 첫 번째 말", "두 번째 말"], index => index === 0 ? 31000 : 0);
+    d.getElementById("apiKey").value = "sk-test";
+    d.getElementById("applyKey").click();
+    d.getElementById("tab-speech").click();
+    const talk = d.getElementById("talk");
+    const startedAt = Date.now();
+    await speak(w, talk, 1000);
+    await waitFor(() => server.transcriptions.length === 1, 3000, "첫 받아쓰기 요청");
+    assert(/받아쓰는 중/u.test(d.getElementById("utterances").textContent), "받아쓰는 중 표시가 없어요.");
+    const before = Date.now();
+    press(w, talk);
+    await waitFor(() => w.CoachApp.speech.recording, 1000, "기다리는 동안 다시 녹음");
+    assert(Date.now() - before < 500, "기다리는 동안 버튼이 늦게 반응했어요.");
+    await sleep(1000);
+    lift(w, talk);
+    await waitFor(() => server.transcriptions.length === 2 && d.querySelectorAll("#utterances textarea").length === 1, 3000, "두 번째 받아쓰기");
+    assert(mic.calls.length === 2 && w.CoachApp.speech.heldAudio === 1, "기다리는 동안 붙잡은 녹음 수가 달라요: " + w.CoachApp.speech.heldAudio);
+    d.getElementById("tab-keyboard").click();
+    const essay = d.getElementById("essay");
+    let text = "기다리는 동안 글을 써요.";
+    for (let i = 0; i < 5; i++) {
+      const t0 = Date.now();
+      text += "가";
+      typeInto(w, essay, text, false);
+      assert(essay.value === text && Date.now() - t0 < 200, "기다리는 동안 입력이 막혔어요.");
+      await sleep(1000);
+    }
+    d.getElementById("tab-speech").click();
+    await waitFor(() => d.querySelectorAll("#utterances textarea").length === 2, 40000, "늦게 온 받아쓰기");
+    assert(Date.now() - startedAt >= 31000, "늦은 받아쓰기가 너무 일찍 왔어요.");
+    assert(w.CoachApp.speech.heldAudio === 0, "모든 받아쓰기가 끝났는데 녹음이 남았어요.");
+    assert(d.getElementById("utterances").textContent.includes("늦게 온 첫 번째 말") || Array.from(d.querySelectorAll("#utterances textarea")).some(a => a.value === "늦게 온 첫 번째 말"), "늦게 온 받아쓰기가 보이지 않아요.");
   });
 
   await test("추가: 키 없이 예시 질문 문구", async () => {

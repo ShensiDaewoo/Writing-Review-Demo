@@ -69,3 +69,12 @@ textarea{resize:vertical;line-height:1.7}
 .review-banner{position:fixed;top:.75rem;left:50%;transform:translateX(-50%);z-index:20;width:min(92vw,560px);padding:.9rem 1.1rem;border-radius:14px;background:#fffdf3;border:2px solid #f0c64a;box-shadow:0 8px 24px #1b2a4a33}
 .review-banner p{margin:0;font-weight:700;font-size:1.05rem}
 .review-banner .row{margin-top:.6rem}
+.check-line{display:flex;align-items:center;gap:.5rem;font-weight:600}
+.check-line input{width:1.15rem;height:1.15rem}
+.talk{display:block;width:100%;min-height:96px;font-size:1.25rem;border-radius:18px;margin:.6rem 0;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
+.talk.recording{background:#b3261e;border-color:#b3261e}
+.utterance textarea{width:100%;margin-top:.4rem}
+.gloss{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;margin-top:.4rem}
+.spoken{padding-left:1.3rem;margin:.3rem 0 1rem;display:grid;gap:.3rem}
+.spoken li span{margin-right:.4rem}
+#speech h3{margin:1.3rem 0 .3rem}

@@ -317,21 +317,34 @@
     ].join("\n");
   }
 
-  function hintPrompt(assignment, text, videoId) {
+  function spokenRules(spoken) {
+    const glossary = (spoken && Array.isArray(spoken.glossary) ? spoken.glossary : [])
+      .filter(item => item && item.dialect && item.standard)
+      .map(item => item.dialect + "=" + item.standard);
+    return [
+      "아래 내용은 학생이 말로 한 제안을 받아쓴 뒤 학생이 직접 확인한 글이다.",
+      "- 부산·경상도 방언과 말투가 섞여 있을 수 있다. 방언, 억양, 말투는 고칠 점으로 말하지 않는다. 뜻만 보고 힌트를 준다.",
+      "- 앞의 말과 뒤의 말이 어떻게 이어지는지도 살핀다.",
+      glossary.length ? "- 방언 풀이(참고): " + glossary.join(", ") : ""
+    ].filter(Boolean).join("\n");
+  }
+
+  function hintPrompt(assignment, text, videoId, spoken) {
     return [
       basePrompt(assignment),
-      videoId ? videoRules(videoId) : "학생이 지금까지 쓴 글:\n" + text,
-      "학생은 아직 쓰는 중이다. 가장 최근에 쓴 부분을 중심으로 지금 도움이 될 힌트 하나만 준다. 필요 없으면 hint를 null로 둔다.",
+      videoId ? videoRules(videoId) : spoken ? spokenRules(spoken) + "\n\n학생이 지금까지 말한 내용:\n" + text : "학생이 지금까지 쓴 글:\n" + text,
+      "학생은 아직 " + (spoken ? "말하는" : "쓰는") + " 중이다. 가장 최근 부분을 중심으로 지금 도움이 될 힌트 하나만 준다. 필요 없으면 hint를 null로 둔다.",
       videoId ? "글의 맨 끝에 '(끝)'이 분명히 보일 때만 finished를 true로 둔다. 애매하면 false로 둔다." : "finished는 항상 false로 둔다.",
       "출력 형식: {\"reading\": \"" + (videoId ? "지금 보이는 글" : "") + "\", \"finished\": false, \"hint\": {\"aspect\": \"...\", \"message\": \"질문이나 방향 한두 문장\", \"keywords\": [\"...\"]}}"
     ].join("\n\n");
   }
 
-  function finalPrompt(assignment, text, videoId) {
+  function finalPrompt(assignment, text, videoId, spoken) {
     return [
       basePrompt(assignment),
-      videoId ? videoRules(videoId) + "\n- 밑줄 친 문장은 underlined에, 동그라미 친 표의 칸 내용은 circled_cell에 쓴다. 없거나 불분명하면 빈 문자열로 둔다." : "학생이 다 쓴 글:\n" + text,
-      "학생이 글을 다 썼다. 다섯 측면마다 글에서 보이는 사실 한 문장(observation)과 힌트(message), 핵심 키워드를 준다.",
+      videoId ? videoRules(videoId) + "\n- 밑줄 친 문장은 underlined에, 동그라미 친 표의 칸 내용은 circled_cell에 쓴다. 없거나 불분명하면 빈 문자열로 둔다."
+        : spoken ? spokenRules(spoken) + "\n\n학생이 다 말한 내용:\n" + text : "학생이 다 쓴 글:\n" + text,
+      "학생이 " + (spoken ? "말을" : "글을") + " 다 마쳤다. 다섯 측면마다 보이는 사실 한 문장(observation)과 힌트(message), 핵심 키워드를 준다.",
       "근거가 부족한지, 근거는 많지만 핵심 키워드와 핵심 문구가 약한지, 반론을 비판하는지, 상대를 설득할 표현이 있는지 살핀다.",
       "출력 형식: {\"reading\": \"" + (videoId ? "지금 보이는 글" : "") + "\", \"underlined\": \"\", \"circled_cell\": \"\", \"feedback\": [{\"aspect\": \"...\", \"observation\": \"...\", \"message\": \"...\", \"keywords\": [\"...\"]}]}"
     ].join("\n\n");
@@ -422,11 +435,11 @@
     return {
       kind: "openai",
       async hint(job) {
-        const prompt = hintPrompt(job.assignment, job.text, job.segmentId);
+        const prompt = hintPrompt(job.assignment, job.text, job.segmentId, job.spoken);
         return parseCoach(await run(prompt, job.segmentId), "hint");
       },
       async final(job) {
-        const prompt = finalPrompt(job.assignment, job.text, job.segmentId);
+        const prompt = finalPrompt(job.assignment, job.text, job.segmentId, job.spoken);
         return parseCoach(await run(prompt, job.segmentId), "final");
       },
       async question(claim, cell) {
