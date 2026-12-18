@@ -4,8 +4,8 @@
   [Parameter(Mandatory=$true)][string]$AndroidJar,
   [Parameter(Mandatory=$true)][string]$Work,
   [ValidateSet('writing', 'speak')][string]$App = 'writing',
-  [int]$VersionCode = 7,
-  [string]$VersionName = '0.7.0'
+  [int]$VersionCode = 8,
+  [string]$VersionName = '0.8.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,7 +24,7 @@ if ($App -eq 'writing') {
   $apkName = 'review-demo.apk'
 } else {
   $assets = @('style.css', 'coach-core.js', 'speech.js', 'coach-ui.js') | ForEach-Object { Join-Path $root $_ }
-  $assets += @('index.html', 'speak-app.js', 'manifest.webmanifest', 'icon.png') | ForEach-Object { Join-Path $root "speak\$_" }
+  $assets += @('index.html', 'speak-app.js', 'manifest.webmanifest', 'icon.png', 'avatar.mp4', 'avatar.jpg') | ForEach-Object { Join-Path $root "speak\$_" }
   $icon = Join-Path $root 'speak\icon.png'
   $manifest = "$PSScriptRoot\speak\AndroidManifest.xml"
   $java = "$PSScriptRoot\speak\MainActivity.java"

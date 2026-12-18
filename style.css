@@ -79,3 +79,16 @@ textarea{resize:vertical;line-height:1.7}
 .spoken li span{margin-right:.4rem}
 #speech h3{margin:1.3rem 0 .3rem}
 .speak .top{background:#1f6f5c}
+.top{position:relative}
+.top h1{padding-right:7rem}
+.teacher-open{position:absolute;top:.85rem;right:max(1rem,calc((100vw - 1100px)/2));background:transparent;border-color:#ffffffb0;color:#fff;min-height:36px;padding:.35rem .85rem;font-size:.9rem}
+.teacher-bar{position:sticky;top:0;z-index:25;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;padding:.6rem max(1rem,calc((100vw - 1100px)/2));background:#7a3e00;color:#fff;font-weight:700}
+.teacher-bar button{min-height:36px;padding:.35rem .9rem}
+#teacherLogin{max-width:1100px;margin:1rem max(1rem,calc((100% - 1100px)/2))}
+.coach{display:flex;gap:1.2rem;align-items:flex-start;flex-wrap:wrap}
+.avatar{width:min(240px,42vw);aspect-ratio:480/636;object-fit:cover;border-radius:14px;background:#dfe9e5;flex:none}
+.coach-side{flex:1 1 260px}
+.coach-side h2{margin-top:0}
+.coach-line{font-size:1.15rem;font-weight:700;color:#1f3b33;background:#eef7f3;border-radius:12px;padding:.8rem 1rem;margin:.4rem 0}
+.coach.speaking .avatar{box-shadow:0 0 0 4px #1f6f5c66}
+.ai-label{font-size:.82rem}

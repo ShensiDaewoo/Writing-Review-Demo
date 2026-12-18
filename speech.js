@@ -3,6 +3,12 @@
 
   const TRANSCRIBE_URL = "https://api.openai.com/v1/audio/transcriptions";
   const TRANSCRIBE_MODEL = "gpt-transcribe";
+  // The coach's voice. gpt-4o-mini-tts follows instructions for accent and tone; it is scheduled to
+  // shut down on 2027-01-06 according to OpenAI's text-to-speech guide.
+  const SPEECH_URL = "https://api.openai.com/v1/audio/speech";
+  const SPEECH_MODEL = "gpt-4o-mini-tts";
+  const SPEECH_VOICE = "cedar";
+  const SPEECH_INSTRUCTIONS = "부산·경상도 사투리 억양과 말투로 읽는다. 친근한 고등학생 선배처럼 차분하고 다정하게 말한다. 적힌 글자는 바꾸거나 더하지 않고 그대로 읽는다.";
   const MAX_MS = 60000;
   const MIN_MS = 600;
   const REQUEST_TIMEOUT_MS = 120000;
@@ -208,6 +214,31 @@
     };
   }
 
+  // Turns one coach line into speech. Only the app's own standard Korean line is sent, never the student's audio.
+  async function synthesize(options) {
+    const fetchImpl = options.fetch || root.fetch.bind(root);
+    const text = String(options.text || "").trim().slice(0, 600);
+    if (!text) throw new Error("읽을 말이 없어요.");
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS) : null;
+    try {
+      const response = await fetchImpl(SPEECH_URL, {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + options.apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ model: SPEECH_MODEL, voice: SPEECH_VOICE, input: text, instructions: SPEECH_INSTRUCTIONS, response_format: "mp3" }),
+        signal: controller ? controller.signal : undefined
+      });
+      if (!response.ok) {
+        if (response.status === 401) throw new Error("API 키를 확인해 주세요.");
+        if (response.status === 429) throw new Error("요청이 많아요. 잠시 후 다시 시도해 주세요.");
+        throw new Error("목소리 요청이 실패했어요. (" + response.status + ")");
+      }
+      return await response.blob();
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   async function transcribe(options) {
     const fetchImpl = options.fetch || root.fetch.bind(root);
     const form = new FormData();
@@ -238,7 +269,7 @@
   }
 
   root.SpeechCoach = {
-    TRANSCRIBE_URL, TRANSCRIBE_MODEL, MAX_MS, MIN_MS, END_MARK, LEXICON,
-    gloss, keywords, transcriptionPrompt, learnWords, mergeLearned, createRecorder, transcribe
+    TRANSCRIBE_URL, TRANSCRIBE_MODEL, SPEECH_URL, SPEECH_MODEL, SPEECH_VOICE, MAX_MS, MIN_MS, END_MARK, LEXICON,
+    gloss, keywords, transcriptionPrompt, learnWords, mergeLearned, createRecorder, transcribe, synthesize
   };
 })(window);

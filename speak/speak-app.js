@@ -14,8 +14,15 @@
     defaultSource: "speech",
     engineText: on => on
       ? "AI 분석 켜짐(" + Core.MODEL + "). 말하기 녹음은 받아쓰기를 위해, 확인한 말은 힌트를 위해 OpenAI로 전송돼요."
-      : "AI 분석 꺼짐. 교사 설정에서 API 키를 적용해야 말하기를 쓸 수 있어요.",
-    onEngineChange: () => syncTalk(),
+      : "AI 분석 꺼짐. 선생님이 교사 모드에서 API 키를 적용해야 말하기를 쓸 수 있어요.",
+    onEngineChange: on => {
+      syncTalk();
+      if (!on) stopVoice();
+    },
+    onTeacherChange: on => { if (!on && ui.aiOn()) say(GREETING, "wave"); },
+    onHintResult: result => { if (result.hints.length) say(result.hints[0].message, "nod"); },
+    onQuestion: question => say(question, "nod"),
+    onFinalShown: () => say("말한 내용 전체를 살펴봤어요. 아래 카드를 하나씩 읽어 보세요.", "nod"),
     buildFinal: () => {
       const text = spokenText();
       if (!text) return { error: "아직 확인한 말이 없어요." };
@@ -59,6 +66,7 @@
   async function beginTalk() {
     if (!ui.aiOn() || talking) return;
     talking = true;
+    stopVoice();
     ui.noteActivity("speech", false);
     setTalking(true);
     $("talkStatus").textContent = "마이크를 켜고 있어요.";
@@ -215,14 +223,89 @@
   });
   talkButton.addEventListener("blur", () => endTalk());
   $("finishSpeech").addEventListener("click", () => ui.startFinal("speech"));
-  document.addEventListener("visibilitychange", () => { if (document.hidden) cancelTalk(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { cancelTalk(); stopVoice(); } });
+
+  /* Coach avatar and Busan-accent voice. The voice never plays while the microphone is on. */
+
+  const GREETING = "안녕하세요. 저는 말하기 코치예요. 버튼을 누르고 있는 동안 제안을 말해 보세요.";
+  const NOD_END_MS = 3100;
+  const avatar = $("avatar");
+  const voice = { seq: 0, audio: null, url: "", line: GREETING };
+  let nodTimer = null;
+
+  // Load the silent clip into memory so it can replay inside the Android app as well.
+  fetch("avatar.mp4")
+    .then(response => response.ok ? response.blob() : Promise.reject(new Error(String(response.status))))
+    .then(blob => { avatar.src = URL.createObjectURL(blob); })
+    .catch(() => { avatar.src = "avatar.mp4"; });
+
+  // "nod" plays the nod and smile and holds the smile; "wave" plays to the end, which waves.
+  function animate(motion) {
+    if (!avatar.getAttribute("src")) return;
+    clearTimeout(nodTimer);
+    try {
+      avatar.currentTime = 0;
+      const playing = avatar.play();
+      if (playing && typeof playing.catch === "function") playing.catch(() => {});
+      if (motion === "nod") nodTimer = setTimeout(() => avatar.pause(), NOD_END_MS);
+    } catch (error) { /* the coach line still shows without the clip */ }
+  }
+
+  function stopVoice() {
+    voice.seq++;
+    if (voice.audio) {
+      voice.audio.pause();
+      voice.audio = null;
+    }
+    if (voice.url) {
+      URL.revokeObjectURL(voice.url);
+      voice.url = "";
+    }
+    $("coach").classList.remove("speaking");
+  }
+
+  async function speakLine(text) {
+    stopVoice();
+    if (!$("voiceOn").checked || !ui.aiOn() || talking || recorder.recording) return;
+    const id = voice.seq;
+    $("voiceStatus").textContent = "";
+    try {
+      const blob = await Speech.synthesize({ apiKey: ui.state.apiKey, text });
+      if (id !== voice.seq || talking || recorder.recording || !$("voiceOn").checked) return;
+      voice.url = URL.createObjectURL(blob);
+      const audio = new Audio(voice.url);
+      voice.audio = audio;
+      $("coach").classList.add("speaking");
+      audio.addEventListener("ended", () => { if (voice.audio === audio) stopVoice(); });
+      await audio.play();
+    } catch (error) {
+      if (id === voice.seq) {
+        $("coach").classList.remove("speaking");
+        $("voiceStatus").textContent = "코치 목소리를 듣지 못했어요: " + error.message + " 화면의 글로 확인해 주세요.";
+      }
+    }
+  }
+
+  function say(text, motion) {
+    voice.line = text;
+    $("coachLine").textContent = text;
+    animate(motion);
+    speakLine(text);
+  }
+
+  $("voiceAgain").addEventListener("click", () => {
+    animate("nod");
+    speakLine(voice.line);
+  });
+  $("voiceOn").addEventListener("change", () => { if (!$("voiceOn").checked) stopVoice(); });
 
   ui.init();
 
   window.CoachApp = {
     feedback: ui.state.feedback,
     get hintBusy() { return ui.hintQueue.busy; },
-    pause() { cancelTalk(); },
+    pause() { cancelTalk(); stopVoice(); },
+    get voiceLine() { return voice.line; },
     speech: {
       get heldAudio() { return speech.held; },
       get learned() { return speech.learned.slice(); },

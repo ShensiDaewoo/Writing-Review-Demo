@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src https://api.openai.com; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://api.openai.com; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#1f6f5c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>제안하는 말하기 코치</title>
@@ -16,13 +16,27 @@
   <script defer src="speak-app.js"></script>
 </head>
 <body class="speak">
-  <header class="top">
+  <div id="teacherBanner" class="teacher-bar" role="status" hidden>
+    <span>교사 모드예요. 학생에게 기기를 넘기기 전에 교사 모드 나가기를 눌러 주세요.</span>
+    <button id="teacherExit" type="button" class="secondary">교사 모드 나가기</button>
+  </div>  <header class="top">
+    <button id="teacherOpen" type="button" class="teacher-open">교사 모드</button>
     <h1>제안하는 말하기 코치</h1>
     <p>말하는 동안 힌트가 조용히 떠요. 말하기는 멈추지 않아요. 다 말하면 <strong>다 말했어요</strong>를 누르거나 마지막에 <strong>"끝"</strong>이라고 말하면 말한 내용 전체를 살펴봐요.</p>
     <p class="notice">점수나 등급은 매기지 않아요. 힌트와 받아쓰기 결과는 틀릴 수 있으니, 내 말은 내가 판단해요.</p>
   </header>
 
-  <details class="panel" id="settings">
+  <section id="teacherLogin" class="panel login" aria-labelledby="teacherLoginTitle" hidden>
+    <h2 id="teacherLoginTitle">교사 모드 들어가기</h2>
+    <label>아이디 <input id="teacherId" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"></label>
+    <label>비밀번호 <input id="teacherPassword" type="password" inputmode="numeric" autocomplete="off"></label>
+    <p id="teacherError" class="note" role="alert"></p>
+    <div class="row">
+      <button id="teacherSignIn" type="button">들어가기</button>
+      <button id="teacherCancel" type="button" class="secondary">취소</button>
+    </div>
+  </section>
+  <details class="panel" id="settings" hidden>
     <summary>교사 설정</summary>
     <label>과제 주제 <input id="topic" type="text" autocomplete="off"></label>
     <label>근거 자료 표 (한 줄에 한 행, 쉼표로 칸 구분)
@@ -43,6 +57,20 @@
   <p id="engine" class="engine" role="status"></p>
 
   <main>
+    <section id="coach" class="panel coach" aria-labelledby="coachTitle">
+      <video id="avatar" class="avatar" muted playsinline preload="auto" poster="avatar.jpg" aria-label="말하기 코치 아바타"></video>
+      <div class="coach-side">
+        <h2 id="coachTitle">말하기 코치</h2>
+        <p id="coachLine" class="coach-line" aria-live="polite">안녕하세요. 저는 말하기 코치예요. 버튼을 누르고 있는 동안 제안을 말해 보세요.</p>
+        <div class="row">
+          <button id="voiceAgain" type="button" class="secondary">다시 듣기</button>
+        </div>
+        <label class="check-line"><input id="voiceOn" type="checkbox" checked> 코치 목소리 듣기</label>
+        <p id="voiceStatus" class="note" role="status"></p>
+        <p class="note ai-label">AI로 만든 영상과 목소리예요. 목소리는 부산 말씨로 읽도록 요청하고, 화면의 글은 표준어로 보여 줘요. 녹음하는 동안에는 코치가 말하지 않아요.</p>
+      </div>
+    </section>
+
     <section id="speech" class="panel" aria-labelledby="speechTitle">
       <h2 id="speechTitle">말로 제안하기</h2>
       <ol class="steps">
@@ -51,7 +79,7 @@
         <li>받아쓴 말은 내가 고치거나 버려요. 확인한 말만 힌트와 기록에 쓰여요.</li>
         <li>다 말하면 <strong>다 말했어요</strong>를 누르거나 마지막에 "끝"이라고 말해요.</li>
       </ol>
-      <p id="talkLock" class="note">교사 설정에서 API 키를 적용해야 말하기를 쓸 수 있어요. 그전에는 마이크를 켜지 않아요.</p>
+      <p id="talkLock" class="note">선생님이 교사 모드에서 API 키를 적용해야 말하기를 쓸 수 있어요. 그전에는 마이크를 켜지 않아요.</p>
       <button id="talk" type="button" class="talk" disabled>누르고 말하기</button>
       <p id="talkStatus" class="note" role="status"></p>
       <ul id="utterances" class="cards" aria-live="polite"></ul>
@@ -107,7 +135,7 @@
       <p id="questionStatus" class="note" role="status"></p>
     </section>
 
-    <section class="panel" id="record" aria-labelledby="recordTitle">
+    <section class="panel" id="record" aria-labelledby="recordTitle" hidden>
       <h2 id="recordTitle">교사 기록</h2>
       <p class="note">학생이 확인한 말만 여기에 남고 검색돼요. 이 화면을 닫으면 사라져요.</p>
       <label>문장 검색 <input id="search" type="search" autocomplete="off"></label>

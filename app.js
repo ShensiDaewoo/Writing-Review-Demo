@@ -20,7 +20,7 @@
     renderFrame: Paper.renderFrame,
     engineText: on => on
       ? "AI 분석 켜짐(" + Core.MODEL + "). 쓰는 중 바뀐 문장과 종이의 변화 구간이 OpenAI로 전송돼요."
-      : "AI 분석 꺼짐. 키보드 글에는 기기 안에서 만든 예시 힌트(AI 분석 아님)를 보여 줘요. 종이 글은 분석하지 않아요.",
+      : "AI 분석 꺼짐. 키보드 글에는 기기 안에서 만든 예시 힌트(AI 분석 아님)를 보여 줘요. 종이 글은 분석하지 않아요. 선생님이 교사 모드에서 AI 분석을 켤 수 있어요.",
     onHintResult: (result, job) => {
       if (result.finished && job.segmentId && !$("paperLive").hidden) ui.startFinal("paper");
     },
@@ -28,7 +28,7 @@
     buildFinal: source => {
       if (source === "paper") {
         if (!capture) return { error: "촬영 중일 때만 종이 글을 살펴볼 수 있어요." };
-        if (!ui.aiOn()) return { error: "종이 글을 살펴보려면 교사 설정에서 API 키를 적용해야 해요." };
+        if (!ui.aiOn()) return { error: "종이 글을 살펴보려면 선생님이 교사 모드에서 API 키를 적용해야 해요." };
         const segment = capture.finalSegment();
         return { job: { assignment: ui.assignment(), text: "", segmentId: segment.id } };
       }

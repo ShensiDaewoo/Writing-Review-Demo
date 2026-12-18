@@ -32,6 +32,8 @@ public final class MainActivity extends Activity {
         ASSETS.put("speech.js", "application/javascript");
         ASSETS.put("coach-ui.js", "application/javascript");
         ASSETS.put("speak-app.js", "application/javascript");
+        ASSETS.put("avatar.mp4", "video/mp4");
+        ASSETS.put("avatar.jpg", "image/jpeg");
         ASSETS.put("manifest.webmanifest", "application/manifest+json");
         ASSETS.put("icon.png", "image/png");
     }

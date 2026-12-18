@@ -6,6 +6,10 @@
   const DEFAULT_TABLE = "구분,지난해,현재\n정문 앞,14건,9건\n후문 삼거리,10건,6건\n체육관 옆길,7건,5건\n합계,31건,20건";
   const MAX_HINTS = 6;
   const IDLE_MS = 20000;
+  // Demo screen lock requested for the classroom demo. Anyone who reads this file can see it,
+  // so it only keeps students from opening teacher settings by accident; it is not real security.
+  const TEACHER_ID = "1234";
+  const TEACHER_PASSWORD = "1234";
 
   // Screen parts shared by the writing app and the speaking app: teacher settings and API key,
   // hints, whole feedback, the claim and table cell question, the teacher record and the pause banner.
@@ -54,7 +58,55 @@
       return list;
     }
 
-    /* Engine status and API key */
+    /* Teacher mode: teacher settings and the teacher record are shown only here */
+
+    let teacher = false;
+
+    function clearLogin() {
+      $("teacherId").value = "";
+      $("teacherPassword").value = "";
+      $("teacherError").textContent = "";
+    }
+
+    function setTeacher(on) {
+      teacher = on;
+      $("settings").hidden = !on;
+      $("settings").open = on;
+      $("record").hidden = !on;
+      $("teacherBanner").hidden = !on;
+      $("teacherOpen").hidden = on;
+      $("teacherLogin").hidden = true;
+      clearLogin();
+      if (!on) {
+        $("search").value = "";
+        renderRecords();
+      }
+      if (config.onTeacherChange) config.onTeacherChange(on);
+    }
+
+    function signIn() {
+      if ($("teacherId").value.trim() === TEACHER_ID && $("teacherPassword").value === TEACHER_PASSWORD) {
+        setTeacher(true);
+        return;
+      }
+      $("teacherPassword").value = "";
+      $("teacherError").textContent = "아이디나 비밀번호가 맞지 않아요.";
+    }
+
+    $("teacherOpen").addEventListener("click", () => {
+      clearLogin();
+      $("teacherLogin").hidden = false;
+      $("teacherId").focus();
+    });
+    $("teacherCancel").addEventListener("click", () => {
+      clearLogin();
+      $("teacherLogin").hidden = true;
+    });
+    $("teacherSignIn").addEventListener("click", signIn);
+    $("teacherPassword").addEventListener("keydown", event => { if (event.key === "Enter") signIn(); });
+    $("teacherExit").addEventListener("click", () => setTeacher(false));
+
+    /* Engine status and API key (teacher mode only) */
 
     function updateEngine() {
       $("engine").textContent = config.engineText(aiOn());
@@ -63,12 +115,14 @@
     }
 
     $("applyKey").addEventListener("click", () => {
+      if (!teacher) return;
       state.apiKey = $("apiKey").value.trim();
       $("apiKey").value = "";
       state.openai = null;
       updateEngine();
     });
     $("clearKey").addEventListener("click", () => {
+      if (!teacher) return;
       state.apiKey = "";
       state.openai = null;
       $("apiKey").value = "";
@@ -148,7 +202,7 @@
     const finalQueue = Core.createLatestQueue(
       job => {
         const engine = analyzer();
-        if (job.segmentId && engine.kind !== "openai") return Promise.reject(new Error("종이 글을 살펴보려면 교사 설정에서 API 키를 적용해야 해요."));
+        if (job.segmentId && engine.kind !== "openai") return Promise.reject(new Error("종이 글을 살펴보려면 선생님이 교사 모드에서 API 키를 적용해야 해요."));
         return engine.final(job).then(result => Object.assign({ local: engine.kind !== "openai" }, result));
       },
       showFinal,
@@ -197,6 +251,7 @@
         if (item.keywords.length) card.append(chips(item.keywords));
         list.append(card);
       });
+      if (config.onFinalShown) config.onFinalShown(result, job);
     }
 
     $("confirm").addEventListener("click", () => {
@@ -300,6 +355,7 @@
         $("question").textContent = question;
         $("questionBox").hidden = false;
         $("questionStatus").textContent = "답은 스스로 찾아봐요. 다른 질문은 이 질문을 닫은 뒤에 받을 수 있어요.";
+        if (config.onQuestion) config.onQuestion(question);
       }).catch(error => {
         $("questionStatus").textContent = "질문을 받지 못했어요: " + error.message;
       }).finally(() => {
@@ -338,6 +394,7 @@
     function init() {
       $("topic").value = DEFAULT_TOPIC;
       $("table").value = DEFAULT_TABLE;
+      setTeacher(false);
       updateEngine();
       syncHintsEmpty();
       renderRecords();
@@ -346,7 +403,8 @@
     return {
       $, element, chips, state, idle,
       assignment, aiOn, analyzer, hintQueue,
-      startFinal, noteActivity, resetIdle, init
+      startFinal, noteActivity, resetIdle, init,
+      get teacher() { return teacher; }
     };
   }
 
