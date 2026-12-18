@@ -1,4 +1,4 @@
-param(
+﻿param(
   [int]$Port = 8765,
   [string]$Address = "0.0.0.0"
 )
@@ -9,7 +9,8 @@ $files = @{
   '/' = @('index.html', 'text/html; charset=utf-8')
   '/index.html' = @('index.html', 'text/html; charset=utf-8')
   '/style.css' = @('style.css', 'text/css; charset=utf-8')
-  '/review.js' = @('review.js', 'text/javascript; charset=utf-8')
+  '/coach-core.js' = @('coach-core.js', 'text/javascript; charset=utf-8')
+  '/paper.js' = @('paper.js', 'text/javascript; charset=utf-8')
   '/app.js' = @('app.js', 'text/javascript; charset=utf-8')
   '/manifest.webmanifest' = @('manifest.webmanifest', 'application/manifest+json; charset=utf-8')
   '/icon.png' = @('icon.png', 'image/png')

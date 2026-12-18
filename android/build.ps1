@@ -3,8 +3,8 @@
   [Parameter(Mandatory=$true)][string]$BuildTools,
   [Parameter(Mandatory=$true)][string]$AndroidJar,
   [Parameter(Mandatory=$true)][string]$Work,
-  [int]$VersionCode = 2,
-  [string]$VersionName = '0.2.0'
+  [int]$VersionCode = 3,
+  [string]$VersionName = '0.3.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -13,7 +13,7 @@ $env:JAVA_HOME = $Jdk
 $env:PATH = (Join-Path $Jdk 'bin') + ';' + $env:PATH
 Remove-Item -LiteralPath $Work -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $Work, "$Work\assets", "$Work\res\drawable", "$Work\res\values", "$Work\classes", "$Work\dex" | Out-Null
-foreach ($name in @('index.html', 'style.css', 'review.js', 'app.js', 'manifest.webmanifest', 'icon.png')) {
+foreach ($name in @('index.html', 'style.css', 'coach-core.js', 'paper.js', 'app.js', 'manifest.webmanifest', 'icon.png')) {
   Copy-Item -LiteralPath (Join-Path $root $name) -Destination (Join-Path $Work 'assets')
 }
 Copy-Item -LiteralPath (Join-Path $root 'icon.png') -Destination "$Work\res\drawable\ic_launcher.png"
