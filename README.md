@@ -22,18 +22,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\android\build.ps1" -J
 QR 코드를 다른 기기에 띄우고, 컴퓨터에서 `serve.ps1 -Address 127.0.0.1 -Port 8766`을 실행한 뒤 `http://localhost:8766/qr-scan.html`을 엽니다. 카메라 영상은 브라우저 안에서만 처리합니다. QR 해석에는 jsQR 1.4.0(Apache-2.0, `jsQR-LICENSE.txt`)을 사용합니다.
 ## 아이폰에서 열기
 
-1. 컴퓨터와 아이폰을 같은 Wi-Fi에 연결합니다.
-2. 컴퓨터의 PowerShell에서 아래 명령을 실행합니다. `192.168.4.36`은 컴퓨터의 현재 Wi-Fi 주소이며, 네트워크가 바뀌면 새 주소로 바꿉니다.
+1. 아이폰 Safari 주소창에 `https://shensidaewoo.github.io/Writing-Review-Demo/`를 붙여 넣어 엽니다. 다른 기기에서 `https://shensidaewoo.github.io/Writing-Review-Demo/qr.html`을 띄우고 아이폰 카메라로 스캔해도 됩니다.
+2. 홈 화면에 두려면 Safari에서 공유 → 홈 화면에 추가 → 추가를 누릅니다. QR 코드만으로 자동 설치되지는 않습니다.
 
-   ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\serve.ps1" -Address "192.168.4.36"
-   ```
-
-3. 컴퓨터 브라우저에서 `http://192.168.4.36:8765/qr.html`을 열고 아이폰 카메라로 QR 코드를 스캔합니다.
-4. Safari에서 공유 → 홈 화면에 추가 → 추가를 누릅니다. QR 코드만으로 자동 설치되지는 않습니다.
-
-컴퓨터와 서버가 켜져 있어야 하고, 같은 네트워크의 방화벽이나 접속 분리 설정에 따라 연결이 차단될 수 있습니다. 이 체험판은 암호화되지 않은 HTTP를 사용하므로 실제 학생 글을 입력하지 마세요. 홈 화면에 추가해도 오프라인으로 작동하지 않습니다.
-
+인터넷 연결이 필요하며 오프라인으로 작동하지 않습니다. 실제 학생 글은 입력하지 마세요.
 ## 현재 제한
 
 - 글과 변경 이력은 이 화면의 메모리에만 있으며, 화면을 닫으면 사라집니다.

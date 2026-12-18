@@ -1,5 +1,5 @@
 "use strict";
-const url = location.origin + "/";
+const url = new URL("./", location.href).href;
 const code = qrcode(0, "M");
 code.addData(url);
 code.make();
