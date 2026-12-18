@@ -294,7 +294,7 @@
     assert(parsed.feedback[0].keywords.join() === "걱정,안전", "키워드 필터가 달라요.");
   });
 
-  await test("추가: 종이 쓰기는 마이크 없이 카메라만 쓰고, 확인 후 질문은 한 번에 하나", async () => {
+  await test("추가: 종이 쓰기는 마이크 없이 카메라만 쓰고, 멈추면 검토 배너, 확인 후 질문은 한 번에 하나", async () => {
     const { w, d } = await loadApp();
     const constraints = [];
     const canvas = d.createElement("canvas");
@@ -326,15 +326,19 @@
     d.getElementById("applyKey").click();
     d.getElementById("tab-paper").click();
     d.getElementById("cameraOn").click();
-    await waitFor(() => !d.getElementById("recordStart").hidden, 5000, "카메라 준비");
+    await waitFor(() => !d.getElementById("paperLive").hidden && w.CoachApp.capture && w.CoachApp.capture.running, 5000, "촬영 시작");
     assert(constraints.length === 1 && constraints[0].audio === false && constraints[0].video, "카메라 요청이 오디오 없이 나가지 않았어요: " + JSON.stringify(constraints));
-    assert(d.getElementById("recordStart").disabled, "확인 전에 시작할 수 있어요.");
-    d.getElementById("cropCheck").checked = true;
-    d.getElementById("cropCheck").dispatchEvent(new w.Event("change"));
-    d.getElementById("recordStart").click();
-    await waitFor(() => !d.getElementById("paperLive").hidden, 3000, "촬영 시작");
-    await sleep(600);
-    d.getElementById("finishPaper").click();
+    assert(!d.getElementById("cropBox") && !d.getElementById("cropCheck"), "자르기 틀이 남아 있어요.");
+    await sleep(1000);
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = "#000"; ctx.fillRect(40 + i * 70, 60, 60, 60);
+      await sleep(250);
+    }
+    await waitFor(() => w.CoachApp.segments.size >= 1, 5000, "글 변화 구간");
+    assert(d.getElementById("reviewBanner").hidden, "쓰자마자 검토 배너가 떴어요.");
+    await waitFor(() => !d.getElementById("reviewBanner").hidden, 25000, "종이 검토 배너");
+    d.getElementById("reviewYes").click();
+    assert(d.getElementById("reviewBanner").hidden, "검토를 고른 뒤에도 배너가 남았어요.");
     await waitFor(() => !d.getElementById("readingBlock").hidden, 8000, "종이 전체 피드백");
     const reading = d.getElementById("reading").value;
     assert(reading.includes("[판독 보류]"), "판독 보류가 표시되지 않았어요.");
@@ -359,6 +363,46 @@
     assert(!d.getElementById("askQuestion").disabled, "질문을 닫은 뒤에도 받을 수 없어요.");
     d.getElementById("cameraOff").click();
     assert(fakeStream.getTracks().every(track => track.readyState === "ended"), "카메라가 꺼지지 않았어요.");
+  });
+
+  await test("추가: 키보드로 쓰다 20초 멈추면 검토 배너가 뜨고, 배너는 글쓰기를 막지 않는다", async () => {
+    const { w, d } = await loadApp();
+    stubLocal(w, { final: async () => ({ reading: "", feedback: [{ aspect: "근거", observation: "", message: "표의 어느 칸을 썼나요?", keywords: [] }] }) });
+    const essay = d.getElementById("essay");
+    const banner = d.getElementById("reviewBanner");
+    essay.focus();
+    let text = "학교 앞 신호등을 늘려야 한다.";
+    typeInto(w, essay, text, false);
+    await sleep(10000);
+    assert(banner.hidden, "20초 전에 배너가 떴어요.");
+    text += " 사고가";
+    typeInto(w, essay, text, false);
+    await sleep(15000);
+    assert(banner.hidden, "다시 쓴 뒤 20초가 지나기 전에 배너가 떴어요.");
+    await sleep(6000);
+    assert(!banner.hidden && banner.textContent.includes("전체 글을 검토하시겠습니까?"), "멈춘 뒤 배너가 뜨지 않았어요.");
+    assert(d.activeElement === essay && !essay.readOnly && !essay.disabled, "배너가 입력 칸을 막았어요.");
+    text += " 줄었다.";
+    typeInto(w, essay, text, false);
+    assert(banner.hidden && essay.value === text, "다시 쓰기 시작해도 배너가 남았어요.");
+    await sleep(21000);
+    assert(!banner.hidden, "두 번째로 멈춘 뒤 배너가 뜨지 않았어요.");
+    d.getElementById("reviewNo").click();
+    await sleep(22000);
+    assert(banner.hidden, "계속 쓴다고 고른 뒤 새 글 없이 배너가 다시 떴어요.");
+    assert(d.getElementById("final").hidden, "계속 쓴다고 했는데 검토가 시작됐어요.");
+    text += " 그래서";
+    const composing = text + " ㄱ";
+    typeInto(w, essay, composing, true);
+    await sleep(21000);
+    assert(banner.hidden, "조합 중인 글자만으로 배너가 떴어요.");
+    typeInto(w, essay, text, false);
+    await sleep(21000);
+    assert(!banner.hidden, "새로 쓴 뒤 멈췄는데 배너가 뜨지 않았어요.");
+    d.getElementById("reviewYes").click();
+    assert(banner.hidden, "검토를 고른 뒤에도 배너가 남았어요.");
+    await waitFor(() => !d.getElementById("readingBlock").hidden, 5000, "배너에서 시작한 전체 피드백");
+    assert(d.getElementById("reading").value === text, "검토한 글이 쓴 글과 달라요.");
   });
 
   await test("추가: 키 없이 예시 질문 문구", async () => {

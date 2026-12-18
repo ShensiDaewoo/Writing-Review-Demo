@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="ko">
 <head>
   <meta charset="utf-8">
@@ -57,26 +57,21 @@
       <div id="paperSetup">
         <ol class="steps">
           <li>기기를 세워 종이를 비춰요. 소리는 녹음하지 않고 마이크도 쓰지 않아요.</li>
-          <li>화면에서 손가락으로 끌어 <strong>답란, 표, 쓰는 손, 펜 끝</strong>만 들어오게 네모를 잡아요.</li>
-          <li>얼굴이나 주변이 보이지 않는지 확인하고 시작해요.</li>
+          <li>종이와 쓰는 손만 화면에 들어오게 대 주세요. 얼굴이나 주변이 보이면 기기 각도를 바꿔요.</li>
+          <li>카메라를 켜면 바로 살펴보기 시작해요. 그대로 쓰기만 하면 돼요.</li>
         </ol>
         <button id="cameraOn" type="button">카메라 켜기</button>
-        <div id="framer" class="framer" hidden>
-          <video id="preview" playsinline muted></video>
-          <div id="cropBox" class="crop-box"></div>
-        </div>
-        <label class="check" id="cropCheckLabel" hidden><input id="cropCheck" type="checkbox"> 네모 안에는 답란, 표, 쓰는 손, 펜 끝만 보여요. 얼굴이나 주변은 보이지 않아요.</label>
-        <button id="recordStart" type="button" hidden disabled>쓰기 시작</button>
       </div>
       <div id="paperLive" hidden>
-        <canvas id="paperView" class="paper-view" aria-label="잘라 낸 답란 화면"></canvas>
+        <div class="camera"><video id="preview" playsinline muted autoplay aria-label="카메라 화면"></video></div>
+        <p class="note">얼굴이나 주변이 화면에 보이면 기기 각도를 바꿔 주세요.</p>
         <p id="paperStatus" class="note" role="status"></p>
         <div class="row">
           <button id="finishPaper" type="button">다 썼어요</button>
           <button id="cameraOff" type="button" class="secondary">촬영 멈추기</button>
         </div>
       </div>
-      <p class="note">글에 변화가 있었던 짧은 구간만 이 기기에 남기고 10분이 지나면 지워요. AI 분석을 켜면 그 구간의 잘라 낸 화면만 OpenAI로 보내요. 소리는 보내지 않아요.</p>
+      <p class="note">글에 변화가 있었던 짧은 구간만 이 기기에 남기고 10분이 지나면 지워요. AI 분석을 켜면 그 구간의 카메라 화면만 OpenAI로 보내요. 소리는 보내지 않아요.</p>
     </section>
 
     <section id="nodevice" role="tabpanel" aria-labelledby="tab-nodevice" class="panel" hidden>
@@ -143,5 +138,13 @@
       <ul id="records" class="records"></ul>
     </section>
   </main>
+
+  <div id="reviewBanner" class="review-banner" role="status" hidden>
+    <p>전체 글을 검토하시겠습니까?</p>
+    <div class="row">
+      <button id="reviewYes" type="button">검토하기</button>
+      <button id="reviewNo" type="button" class="secondary">계속 쓸게요</button>
+    </div>
+  </div>
 </body>
 </html>

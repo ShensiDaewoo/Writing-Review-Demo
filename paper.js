@@ -8,7 +8,7 @@
   const STABLE_MS = 1500;
   const MAX_SEGMENT_MS = 20000;
   const ANALYSIS_WIDTH = 80;
-  const MAX_FRAME_WIDTH = 960;
+  const MAX_FRAME_WIDTH = 1280;
   const PIXEL_DELTA = 30;
   const MOVE_FRACTION = 0.004;
   const INK_FRACTION = 0.0015;
@@ -20,13 +20,14 @@
     return count / a.length;
   }
 
-  // Watches only the chosen answer area. Frames outside a changed segment are
+  // Watches the camera frame. Frames outside a changed segment are
   // overwritten within about one second and never leave memory.
   function createCapture(options) {
     const source = options.source;
     const getCrop = options.getCrop;
     const store = options.store;
     const onSegment = options.onSegment || function () {};
+    const onActivity = options.onActivity || function () {};
     const onFrame = options.onFrame || function () {};
     const now = options.now || (() => performance.now());
     const work = document.createElement("canvas");
@@ -97,7 +98,10 @@
       const moving = previous ? difference(gray, previous) > MOVE_FRACTION : false;
       previous = gray;
       if (!stable) stable = gray;
-      if (moving) lastMove = time;
+      if (moving) {
+        lastMove = time;
+        onActivity();
+      }
       const takeFrame = time - lastFrameAt >= FRAME_EVERY_MS - 5;
       if (!active) {
         if (takeFrame) {

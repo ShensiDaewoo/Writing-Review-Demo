@@ -10,6 +10,7 @@
   const HINT_DELAY_MS = 1500;
   const MAX_HINTS = 6;
   const END_MARK = /\(끝\)\s*$/u;
+  const IDLE_MS = 20000;
 
   const state = {
     apiKey: "",
@@ -18,6 +19,7 @@
     feedback: Core.createFeedbackStore(),
     history: Core.createHistory(),
     lastSentences: "",
+    lastText: "",
     finishedText: null,
     pairPrefill: null,
     claim: null,
@@ -86,6 +88,7 @@
       $(tab).hidden = !selected;
     });
     if (name !== "paper") stopCamera();
+    resetIdle();
   }
   tabs.forEach(tab => $("tab-" + tab).addEventListener("click", () => selectTab(tab)));
 
@@ -137,6 +140,10 @@
     if (state.history.composing) return;
     const text = essay.value;
     state.history.commit(text);
+    if (text !== state.lastText) {
+      state.lastText = text;
+      noteActivity("keyboard", true);
+    }
     if (END_MARK.test(text)) {
       if (state.finishedText !== text) {
         state.finishedText = text;
@@ -157,75 +164,45 @@
     onEssayChange();
   });
   essay.addEventListener("input", event => {
+    noteActivity("keyboard", false);
     if (event.isComposing) return;
     onEssayChange();
   });
   $("finishKeyboard").addEventListener("click", () => startFinal("keyboard"));
 
-  /* Paper: camera only, no microphone, only the chosen area */
+  /* Paper: camera only, no microphone */
 
   const preview = $("preview");
   let stream = null;
   let capture = null;
-  let crop = null;
-  let drag = null;
   let statusTimer = null;
 
-  function videoScale() {
-    const rect = preview.getBoundingClientRect();
-    return { rect, sx: preview.videoWidth / rect.width, sy: preview.videoHeight / rect.height };
+  function updatePaperStatus() {
+    const count = state.segments.size;
+    $("paperStatus").textContent = "글이 바뀐 구간 " + count + "개를 이 기기에 보관 중이에요. 각 구간은 10분이 지나면 지워져요."
+      + (aiOn() ? "" : " AI 분석이 꺼져 있어 힌트는 뜨지 않아요.");
   }
 
-  function drawCropBox() {
-    if (!crop || !preview.videoWidth) return;
-    const { sx, sy } = videoScale();
-    const box = $("cropBox");
-    box.style.left = crop.x / sx + "px";
-    box.style.top = crop.y / sy + "px";
-    box.style.width = crop.width / sx + "px";
-    box.style.height = crop.height / sy + "px";
+  function startCapture() {
+    capture = Paper.createCapture({
+      source: preview,
+      getCrop: () => ({ x: 0, y: 0, width: preview.videoWidth, height: preview.videoHeight }),
+      store: state.segments,
+      onActivity: () => noteActivity("paper", false),
+      onSegment: segment => {
+        updatePaperStatus();
+        noteActivity("paper", true);
+        if (aiOn()) hintQueue.push({ assignment: assignment(), text: "", segmentId: segment.id });
+      }
+    });
+    capture.start();
+    updatePaperStatus();
+    statusTimer = setInterval(updatePaperStatus, 5000);
   }
-
-  function syncStartButton() {
-    $("recordStart").disabled = !($("cropCheck").checked && crop && crop.width >= 40 && crop.height >= 40);
-  }
-
-  function pointToVideo(event) {
-    const { rect, sx, sy } = videoScale();
-    return {
-      x: Math.min(Math.max(event.clientX - rect.left, 0), rect.width) * sx,
-      y: Math.min(Math.max(event.clientY - rect.top, 0), rect.height) * sy
-    };
-  }
-
-  $("framer").addEventListener("pointerdown", event => {
-    if (!preview.videoWidth) return;
-    drag = pointToVideo(event);
-    $("framer").setPointerCapture(event.pointerId);
-    event.preventDefault();
-  });
-  $("framer").addEventListener("pointermove", event => {
-    if (!drag) return;
-    const point = pointToVideo(event);
-    crop = {
-      x: Math.round(Math.min(drag.x, point.x)),
-      y: Math.round(Math.min(drag.y, point.y)),
-      width: Math.round(Math.abs(point.x - drag.x)),
-      height: Math.round(Math.abs(point.y - drag.y))
-    };
-    $("cropCheck").checked = false;
-    drawCropBox();
-    syncStartButton();
-  });
-  $("framer").addEventListener("pointerup", () => { drag = null; });
-  $("framer").addEventListener("pointercancel", () => { drag = null; });
-  $("cropCheck").addEventListener("change", syncStartButton);
-  window.addEventListener("resize", drawCropBox);
 
   $("cameraOn").addEventListener("click", async () => {
     const devices = navigator.mediaDevices;
     if (!devices || typeof devices.getUserMedia !== "function") {
-      $("paperStatus").textContent = "";
       alert("이 브라우저에서는 카메라를 쓸 수 없어요. 키보드로 쓰기나 기기 없이 쓰기를 이용해 주세요.");
       return;
     }
@@ -239,54 +216,13 @@
       return;
     }
     stream.getAudioTracks().forEach(track => { track.stop(); stream.removeTrack(track); });
+    $("paperSetup").hidden = true;
+    $("paperLive").hidden = false;
     preview.srcObject = stream;
     try { await preview.play(); } catch (error) { /* autoplay is allowed for muted video */ }
     if (!preview.videoWidth) await new Promise(resolve => preview.addEventListener("loadedmetadata", resolve, { once: true }));
-    crop = {
-      x: Math.round(preview.videoWidth * 0.1),
-      y: Math.round(preview.videoHeight * 0.15),
-      width: Math.round(preview.videoWidth * 0.8),
-      height: Math.round(preview.videoHeight * 0.7)
-    };
-    $("framer").hidden = false;
-    $("framer").classList.remove("offscreen");
-    $("cameraOn").hidden = true;
-    $("cropCheckLabel").hidden = false;
-    $("recordStart").hidden = false;
-    $("cropCheck").checked = false;
-    requestAnimationFrame(drawCropBox);
-    syncStartButton();
-  });
-
-  function updatePaperStatus() {
-    const count = state.segments.size;
-    $("paperStatus").textContent = "글이 바뀐 구간 " + count + "개를 이 기기에 보관 중이에요. 각 구간은 10분이 지나면 지워져요."
-      + (aiOn() ? "" : " AI 분석이 꺼져 있어 힌트는 뜨지 않아요.");
-  }
-
-  $("recordStart").addEventListener("click", () => {
-    if ($("recordStart").disabled) return;
-    const view = $("paperView");
-    capture = Paper.createCapture({
-      source: preview,
-      getCrop: () => crop,
-      store: state.segments,
-      onSegment: segment => {
-        updatePaperStatus();
-        if (aiOn()) hintQueue.push({ assignment: assignment(), text: "", segmentId: segment.id });
-      },
-      onFrame: work => {
-        if (view.width !== work.width) view.width = work.width;
-        if (view.height !== work.height) view.height = work.height;
-        view.getContext("2d").drawImage(work, 0, 0);
-      }
-    });
-    capture.start();
-    $("framer").classList.add("offscreen");
-    $("paperSetup").hidden = true;
-    $("paperLive").hidden = false;
-    updatePaperStatus();
-    statusTimer = setInterval(updatePaperStatus, 5000);
+    if (!stream) return;
+    startCapture();
   });
 
   function stopCamera() {
@@ -296,18 +232,44 @@
     if (stream) stream.getTracks().forEach(track => track.stop());
     stream = null;
     preview.srcObject = null;
-    $("framer").hidden = true;
-    $("framer").classList.remove("offscreen");
     $("paperSetup").hidden = false;
     $("paperLive").hidden = true;
-    $("cameraOn").hidden = false;
-    $("cropCheckLabel").hidden = true;
-    $("recordStart").hidden = true;
-    $("cropCheck").checked = false;
+    if (idle.source === "paper") resetIdle();
   }
 
   $("cameraOff").addEventListener("click", stopCamera);
   $("finishPaper").addEventListener("click", () => startFinal("paper"));
+
+  /* Pause banner: after writing stops without an end signal, offer a whole-text review */
+
+  const idle = { source: null, dirty: false, timer: null };
+
+  function hideBanner() { $("reviewBanner").hidden = true; }
+
+  function resetIdle() {
+    clearTimeout(idle.timer);
+    idle.dirty = false;
+    hideBanner();
+  }
+
+  function noteActivity(source, wrote) {
+    hideBanner();
+    if (wrote) {
+      idle.dirty = true;
+      idle.source = source;
+    }
+    clearTimeout(idle.timer);
+    if (idle.dirty) idle.timer = setTimeout(showBanner, IDLE_MS);
+  }
+
+  function showBanner() {
+    if (!idle.dirty) return;
+    if (idle.source === "paper" && !capture) return;
+    $("reviewBanner").hidden = false;
+  }
+
+  $("reviewYes").addEventListener("click", () => startFinal(idle.source || "keyboard"));
+  $("reviewNo").addEventListener("click", resetIdle);
   document.addEventListener("visibilitychange", () => { if (document.hidden) stopCamera(); });
   setInterval(() => state.segments.purge(), 15000);
 
@@ -324,6 +286,7 @@
   );
 
   function startFinal(source) {
+    resetIdle();
     $("final").hidden = false;
     $("readingBlock").hidden = true;
     $("feedback").replaceChildren();
