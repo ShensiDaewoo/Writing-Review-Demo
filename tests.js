@@ -33,12 +33,14 @@
   }
 
   let loads = 0;
-  async function loadApp() {
-    frame.src = "index.html?run=" + (++loads);
+  async function loadApp(page) {
+    frame.src = (page || "index.html") + "?run=" + (++loads);
     await waitFor(() => frame.contentWindow.CoachApp && frame.contentWindow.location.search === "?run=" + loads, 15000, "앱 불러오기");
     const w = frame.contentWindow;
     return { w, d: w.document };
   }
+
+  function loadSpeakApp() { return loadApp("speak/index.html"); }
 
   function typeInto(w, element, value, composing) {
     element.value = value;
@@ -596,15 +598,43 @@
     assert(d.getElementById("reading").value === text, "검토한 글이 쓴 글과 달라요.");
   });
 
-  await test("추가: 말로 하기는 키가 없으면 마이크를 켜지 않고, 누르는 동안만 녹음하며, 받아쓰기가 끝나면 녹음을 지운다", async () => {
+  await test("추가: 쓰기 앱은 마이크를 요청하지 않고 말하기 화면도 없다", async () => {
     const { w, d } = await loadApp();
+    assert(!d.getElementById("talk") && !d.getElementById("tab-speech") && !d.getElementById("dialectHelp"), "쓰기 앱에 말하기 화면이 남아 있어요.");
+    assert(!w.SpeechCoach && !d.querySelector('script[src*="speech"]'), "쓰기 앱이 말하기 코드를 불러와요.");
+    const { constraints, stream } = fakeCamera(w, d, 640, 480);
+    typeInto(w, d.getElementById("essay"), "학교 앞 신호등을 늘려야 한다.", false);
+    d.getElementById("tab-paper").click();
+    d.getElementById("cameraOn").click();
+    await waitFor(() => w.CoachApp.capture && w.CoachApp.capture.running, 5000, "촬영 시작");
+    d.getElementById("tab-nodevice").click();
+    d.getElementById("tab-keyboard").click();
+    assert(constraints.length === 1 && constraints.every(c => c.audio === false), "쓰기 앱이 마이크를 요청했어요: " + JSON.stringify(constraints));
+    assert(stream.getTracks().every(track => track.readyState === "ended"), "탭을 옮겨도 카메라가 켜져 있어요.");
+  });
+
+  await test("추가: 말하기 앱은 카메라를 요청하지 않고 종이 촬영 화면도 없다", async () => {
+    const { w, d } = await loadSpeakApp();
+    assert(d.body.classList.contains("speak") && d.title.includes("말하기"), "말하기 앱 화면이 아니에요.");
+    assert(!d.getElementById("cameraOn") && !d.getElementById("preview") && !d.getElementById("essay") && !d.querySelector('[role="tab"]'), "말하기 앱에 쓰기 화면이 남아 있어요.");
+    assert(!w.PaperCapture && !d.querySelector('script[src*="paper"]'), "말하기 앱이 촬영 코드를 불러와요.");
+    const mic = fakeMic(w);
+    speechServer(w, ["말하기 앱에서 한 말"]);
+    d.getElementById("apiKey").value = "sk-test";
+    d.getElementById("applyKey").click();
+    await speak(w, d.getElementById("talk"), 1000);
+    await waitFor(() => d.querySelector("#utterances textarea"), 3000, "받아쓴 말");
+    assert(mic.calls.length === 1 && mic.calls.every(c => c.video === false && c.audio), "말하기 앱이 카메라를 요청했어요: " + JSON.stringify(mic.calls));
+  });
+
+  await test("추가: 말하기 앱은 키가 없으면 마이크를 켜지 않고, 누르는 동안만 녹음하며, 받아쓰기가 끝나면 녹음을 지운다", async () => {
+    const { w, d } = await loadSpeakApp();
     const mic = fakeMic(w);
     let release = null;
     const held = new Promise(resolve => { release = resolve; });
     const server = speechServer(w, ["학교 앞에 차가 많다.", "두 번째 말", "세 번째 말"], index => index === 0 ? held : 0);
     const talk = d.getElementById("talk");
     const status = d.getElementById("talkStatus");
-    d.getElementById("tab-speech").click();
     assert(talk.disabled && !d.getElementById("talkLock").hidden, "키 없이 말하기 버튼이 켜져 있어요.");
     press(w, talk); await sleep(800); lift(w, talk);
     assert(mic.calls.length === 0, "키 없이 마이크를 요청했어요.");
@@ -612,9 +642,7 @@
     d.getElementById("apiKey").value = "sk-test";
     d.getElementById("applyKey").click();
     assert(!talk.disabled && d.getElementById("talkLock").hidden, "키를 적용해도 말하기 버튼이 잠겨 있어요.");
-    d.getElementById("tab-keyboard").click();
-    typeInto(w, d.getElementById("essay"), "키보드로 쓰는 중이에요.", false);
-    d.getElementById("tab-speech").click();
+    await sleep(500);
     assert(mic.calls.length === 0, "버튼을 누르기 전에 마이크를 요청했어요.");
 
     press(w, talk);
@@ -653,10 +681,10 @@
     assert(server.transcriptions.length === 2, "60초 뒤 손을 뗄 때 한 번 더 보냈어요.");
 
     press(w, talk);
-    await waitFor(() => w.CoachApp.speech.recording, 3000, "탭 이동 전 녹음");
-    d.getElementById("tab-keyboard").click();
+    await waitFor(() => w.CoachApp.speech.recording, 3000, "화면을 벗어나기 전 녹음");
+    w.CoachApp.pause();
     await sleep(300);
-    assert(!w.CoachApp.speech.recording && mic.tracks.every(track => track.stopped) && server.transcriptions.length === 2, "탭을 옮겨도 녹음이 이어지거나 전송됐어요.");
+    assert(!w.CoachApp.speech.recording && mic.tracks.every(track => track.stopped) && server.transcriptions.length === 2, "앱이 화면을 벗어나도 녹음이 이어지거나 전송됐어요.");
   });
 
   await test("추가: 확인하지 않은 받아쓰기는 기록·검색·힌트에 들어가지 않고, 고친 낱말은 다음 받아쓰기 힌트가 된다", async () => {
@@ -669,7 +697,7 @@
     assert(cleaned.every(word => !/[<>\r\n]/u.test(word)), "허용되지 않는 문자가 키워드에 남았어요: " + cleaned);
     assert(!/부산/u.test(S.transcriptionPrompt({ topic: "x" }, false)) && S.keywords({ table: "" }, ["후문"], false).length === 0, "도움을 꺼도 사투리 설명이나 고친 낱말이 실려요.");
 
-    const { w, d } = await loadApp();
+    const { w, d } = await loadSpeakApp();
     fakeMic(w);
     const server = speechServer(w, [
       "후믄 삼거리에 차가 억수로 마이 다닌다 아이가 [불분명]",
@@ -679,7 +707,6 @@
     ]);
     d.getElementById("apiKey").value = "sk-test";
     d.getElementById("applyKey").click();
-    d.getElementById("tab-speech").click();
     const talk = d.getElementById("talk");
 
     await speak(w, talk, 1000);
@@ -732,13 +759,12 @@
     assert(!/부산/u.test(plain.get("prompt")) && !plain.getAll("keywords[]").includes("후문"), "도움을 꺼도 사투리 설명이나 고친 낱말이 실렸어요.");
   });
 
-  await test("추가: 받아쓰기가 31초 늦어도 말하기 버튼과 글쓰기가 멈추지 않는다", async () => {
-    const { w, d } = await loadApp();
+  await test("추가: 받아쓰기가 31초 늦어도 말하기 버튼과 다른 말 확인이 멈추지 않는다", async () => {
+    const { w, d } = await loadSpeakApp();
     const mic = fakeMic(w);
-    const server = speechServer(w, ["늦게 온 첫 번째 말", "두 번째 말"], index => index === 0 ? 31000 : 0);
+    const server = speechServer(w, ["늦게 온 첫 번째 말", "두 번째 말이에요."], index => index === 0 ? 31000 : 0);
     d.getElementById("apiKey").value = "sk-test";
     d.getElementById("applyKey").click();
-    d.getElementById("tab-speech").click();
     const talk = d.getElementById("talk");
     const startedAt = Date.now();
     await speak(w, talk, 1000);
@@ -752,21 +778,15 @@
     lift(w, talk);
     await waitFor(() => server.transcriptions.length === 2 && d.querySelectorAll("#utterances textarea").length === 1, 3000, "두 번째 받아쓰기");
     assert(mic.calls.length === 2 && w.CoachApp.speech.heldAudio === 1, "기다리는 동안 붙잡은 녹음 수가 달라요: " + w.CoachApp.speech.heldAudio);
-    d.getElementById("tab-keyboard").click();
-    const essay = d.getElementById("essay");
-    let text = "기다리는 동안 글을 써요.";
-    for (let i = 0; i < 5; i++) {
-      const t0 = Date.now();
-      text += "가";
-      typeInto(w, essay, text, false);
-      assert(essay.value === text && Date.now() - t0 < 200, "기다리는 동안 입력이 막혔어요.");
-      await sleep(1000);
-    }
-    d.getElementById("tab-speech").click();
-    await waitFor(() => d.querySelectorAll("#utterances textarea").length === 2, 40000, "늦게 온 받아쓰기");
+    const second = d.querySelector("#utterances textarea");
+    second.value = "두 번째 말이에요. 고쳤어요.";
+    const t0 = Date.now();
+    Array.from(d.querySelectorAll("#utterances button")).find(b => b.textContent === "확인했어요").click();
+    assert(Date.now() - t0 < 200 && w.CoachApp.speech.spoken.join() === "두 번째 말이에요. 고쳤어요.", "기다리는 동안 다른 말을 확인하지 못했어요.");
+    await waitFor(() => server.bodies.length === 1, 5000, "기다리는 동안 힌트 요청");
+    await waitFor(() => Array.from(d.querySelectorAll("#utterances textarea")).some(a => a.value === "늦게 온 첫 번째 말"), 40000, "늦게 온 받아쓰기");
     assert(Date.now() - startedAt >= 31000, "늦은 받아쓰기가 너무 일찍 왔어요.");
     assert(w.CoachApp.speech.heldAudio === 0, "모든 받아쓰기가 끝났는데 녹음이 남았어요.");
-    assert(d.getElementById("utterances").textContent.includes("늦게 온 첫 번째 말") || Array.from(d.querySelectorAll("#utterances textarea")).some(a => a.value === "늦게 온 첫 번째 말"), "늦게 온 받아쓰기가 보이지 않아요.");
   });
 
   await test("추가: 키 없이 예시 질문 문구", async () => {

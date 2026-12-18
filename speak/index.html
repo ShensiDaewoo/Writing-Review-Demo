@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src https://api.openai.com; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#1f6f5c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>제안하는 말하기 코치</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="stylesheet" href="../style.css">
+  <script defer src="../coach-core.js"></script>
+  <script defer src="../speech.js"></script>
+  <script defer src="../coach-ui.js"></script>
+  <script defer src="speak-app.js"></script>
+</head>
+<body class="speak">
+  <header class="top">
+    <h1>제안하는 말하기 코치</h1>
+    <p>말하는 동안 힌트가 조용히 떠요. 말하기는 멈추지 않아요. 다 말하면 <strong>다 말했어요</strong>를 누르거나 마지막에 <strong>"끝"</strong>이라고 말하면 말한 내용 전체를 살펴봐요.</p>
+    <p class="notice">점수나 등급은 매기지 않아요. 힌트와 받아쓰기 결과는 틀릴 수 있으니, 내 말은 내가 판단해요.</p>
+  </header>
+
+  <details class="panel" id="settings">
+    <summary>교사 설정</summary>
+    <label>과제 주제 <input id="topic" type="text" autocomplete="off"></label>
+    <label>근거 자료 표 (한 줄에 한 행, 쉼표로 칸 구분)
+      <textarea id="table" rows="6" spellcheck="false"></textarea>
+    </label>
+    <p class="note">기본 표는 수업 예시용으로 만든 자료이며 실제 통계가 아니에요.</p>
+    <label>OpenAI API 키
+      <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-...">
+    </label>
+    <div class="row">
+      <button id="applyKey" type="button">키 적용</button>
+      <button id="clearKey" type="button" class="secondary">키 지우기</button>
+    </div>
+    <p class="note">키는 이 화면의 메모리에만 있고 저장되지 않아요. 화면을 닫으면 사라져요.</p>
+    <label class="check-line"><input id="dialectHelp" type="checkbox" checked> 부산·경상도 말씨 도움 켜기</label>
+    <p class="note">켜면 받아쓰기 요청에 부산·경상도 말씨가 섞일 수 있다는 설명과, 학생이 고친 낱말을 함께 보내요. 끄면 과제 표의 낱말만 보내요.</p>
+  </details>
+  <p id="engine" class="engine" role="status"></p>
+
+  <main>
+    <section id="speech" class="panel" aria-labelledby="speechTitle">
+      <h2 id="speechTitle">말로 제안하기</h2>
+      <ol class="steps">
+        <li>버튼을 누르고 있는 동안만 녹음해요. 손을 떼면 녹음이 끝나요. 한 번에 60초까지예요.</li>
+        <li>녹음은 이 기기 메모리에만 있다가 받아쓰기가 끝나면 바로 지워요. 받아쓰기에는 OpenAI를 써요.</li>
+        <li>받아쓴 말은 내가 고치거나 버려요. 확인한 말만 힌트와 기록에 쓰여요.</li>
+        <li>다 말하면 <strong>다 말했어요</strong>를 누르거나 마지막에 "끝"이라고 말해요.</li>
+      </ol>
+      <p id="talkLock" class="note">교사 설정에서 API 키를 적용해야 말하기를 쓸 수 있어요. 그전에는 마이크를 켜지 않아요.</p>
+      <button id="talk" type="button" class="talk" disabled>누르고 말하기</button>
+      <p id="talkStatus" class="note" role="status"></p>
+      <ul id="utterances" class="cards" aria-live="polite"></ul>
+      <h3>내가 한 말 (확인한 것만)</h3>
+      <p id="spokenEmpty" class="note">아직 확인한 말이 없어요.</p>
+      <ol id="spokenList" class="spoken"></ol>
+      <button id="finishSpeech" type="button">다 말했어요</button>
+    </section>
+
+    <section class="panel" aria-labelledby="hintsTitle">
+      <h2 id="hintsTitle">말하는 중 힌트</h2>
+      <p id="hintsEmpty" class="note">받아쓴 말을 하나 확인하면 힌트가 떠요.</p>
+      <ul id="hints" class="hints" aria-live="polite"></ul>
+    </section>
+
+    <section class="panel" id="final" aria-labelledby="finalTitle" hidden>
+      <h2 id="finalTitle">말 전체 피드백</h2>
+      <p id="finalStatus" class="note" role="status"></p>
+      <div id="readingBlock" hidden>
+        <label for="reading" class="field-label">확인한 내 말 (직접 고치거나 버릴 수 있어요)</label>
+        <textarea id="reading" rows="8" lang="ko"></textarea>
+        <p id="holdNote" class="note"></p>
+        <div class="row">
+          <button id="confirm" type="button">확인했어요</button>
+          <button id="discard" type="button" class="secondary">버리기</button>
+        </div>
+      </div>
+      <ul id="feedback" class="cards"></ul>
+    </section>
+
+    <section class="panel" id="pair" aria-labelledby="pairTitle" hidden>
+      <h2 id="pairTitle">주장 문장과 근거 칸 이어 보기</h2>
+      <p class="note">확인한 말에서 주장 문장 하나와 근거로 쓴 표의 칸 하나를 골라요.</p>
+      <div class="pair-pick">
+        <div>
+          <h3>주장 문장</h3>
+          <ul id="claimList" class="pick-list"></ul>
+        </div>
+        <div>
+          <h3>표의 칸</h3>
+          <div id="cellGrid" class="cell-grid"></div>
+        </div>
+      </div>
+      <div class="side-by-side" aria-live="polite">
+        <div><span class="label">문장</span><p id="pickedClaim">고르지 않았어요.</p></div>
+        <div><span class="label">칸</span><p id="pickedCell">고르지 않았어요.</p></div>
+      </div>
+      <button id="askQuestion" type="button" disabled>질문 하나 받기</button>
+      <div id="questionBox" class="question" hidden>
+        <p id="question"></p>
+        <button id="closeQuestion" type="button" class="secondary">질문 닫기</button>
+      </div>
+      <p id="questionStatus" class="note" role="status"></p>
+    </section>
+
+    <section class="panel" id="record" aria-labelledby="recordTitle">
+      <h2 id="recordTitle">교사 기록</h2>
+      <p class="note">학생이 확인한 말만 여기에 남고 검색돼요. 이 화면을 닫으면 사라져요.</p>
+      <label>문장 검색 <input id="search" type="search" autocomplete="off"></label>
+      <ul id="records" class="records"></ul>
+    </section>
+  </main>
+
+  <div id="reviewBanner" class="review-banner" role="status" hidden>
+    <p>말한 내용 전체를 검토하시겠습니까?</p>
+    <div class="row">
+      <button id="reviewYes" type="button">검토하기</button>
+      <button id="reviewNo" type="button" class="secondary">계속 말할게요</button>
+    </div>
+  </div>
+</body>
+</html>

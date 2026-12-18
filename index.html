@@ -12,13 +12,13 @@
   <link rel="stylesheet" href="style.css">
   <script defer src="coach-core.js"></script>
   <script defer src="paper.js"></script>
-  <script defer src="speech.js"></script>
+  <script defer src="coach-ui.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
   <header class="top">
     <h1>제안하는 글쓰기 코치</h1>
-    <p>쓰거나 말하는 동안 힌트가 조용히 떠요. 글쓰기와 말하기는 멈추지 않아요. 다 하면 <strong>다 썼어요</strong>나 <strong>다 말했어요</strong>를 누르거나, 끝에 <strong>(끝)</strong>이라고 쓰거나 말하면 전체를 살펴봐요.</p>
+    <p>쓰는 동안 힌트가 조용히 떠요. 글쓰기는 멈추지 않아요. 다 쓰면 <strong>다 썼어요</strong>를 누르거나 글 끝에 <strong>(끝)</strong>이라고 쓰면 글 전체를 살펴봐요.</p>
     <p class="notice">점수나 등급은 매기지 않아요. 힌트와 인식 결과는 틀릴 수 있으니, 내 글은 내가 판단해요.</p>
   </header>
 
@@ -37,15 +37,12 @@
       <button id="clearKey" type="button" class="secondary">키 지우기</button>
     </div>
     <p class="note">키는 이 화면의 메모리에만 있고 저장되지 않아요. 화면을 닫으면 사라져요.</p>
-    <label class="check-line"><input id="dialectHelp" type="checkbox" checked> 말로 하기에서 부산·경상도 말씨 도움 켜기</label>
-    <p class="note">켜면 받아쓰기 요청에 부산·경상도 말씨가 섞일 수 있다는 설명과, 학생이 고친 낱말을 함께 보내요. 끄면 과제 표의 낱말만 보내요.</p>
   </details>
   <p id="engine" class="engine" role="status"></p>
 
   <nav class="tabs" role="tablist" aria-label="쓰는 방법">
     <button role="tab" id="tab-keyboard" aria-controls="keyboard" aria-selected="true">키보드로 쓰기</button>
     <button role="tab" id="tab-paper" aria-controls="paper" aria-selected="false">종이에 쓰기</button>
-    <button role="tab" id="tab-speech" aria-controls="speech" aria-selected="false">말로 하기</button>
     <button role="tab" id="tab-nodevice" aria-controls="nodevice" aria-selected="false">기기 없이 쓰기</button>
   </nav>
 
@@ -82,23 +79,6 @@
         </div>
       </div>
       <p class="note">글에 변화가 있었던 짧은 구간만 이 기기에 남기고 10분이 지나면 지워요. AI 분석을 켜면 그 구간의 카메라 화면만 OpenAI로 보내요. 소리는 보내지 않아요.</p>
-    </section>
-
-    <section id="speech" role="tabpanel" aria-labelledby="tab-speech" class="panel" hidden>
-      <ol class="steps">
-        <li>버튼을 누르고 있는 동안만 녹음해요. 손을 떼면 녹음이 끝나요. 한 번에 60초까지예요.</li>
-        <li>녹음은 이 기기 메모리에만 있다가 받아쓰기가 끝나면 바로 지워요. 받아쓰기에는 OpenAI를 써요.</li>
-        <li>받아쓴 말은 내가 고치거나 버려요. 확인한 말만 힌트와 기록에 쓰여요.</li>
-        <li>다 말하면 <strong>다 말했어요</strong>를 누르거나 마지막에 "끝"이라고 말해요.</li>
-      </ol>
-      <p id="talkLock" class="note">교사 설정에서 API 키를 적용해야 말로 하기를 쓸 수 있어요. 그전에는 마이크를 켜지 않아요.</p>
-      <button id="talk" type="button" class="talk" disabled>누르고 말하기</button>
-      <p id="talkStatus" class="note" role="status"></p>
-      <ul id="utterances" class="cards" aria-live="polite"></ul>
-      <h3>내가 한 말 (확인한 것만)</h3>
-      <p id="spokenEmpty" class="note">아직 확인한 말이 없어요.</p>
-      <ol id="spokenList" class="spoken"></ol>
-      <button id="finishSpeech" type="button">다 말했어요</button>
     </section>
 
     <section id="nodevice" role="tabpanel" aria-labelledby="tab-nodevice" class="panel" hidden>

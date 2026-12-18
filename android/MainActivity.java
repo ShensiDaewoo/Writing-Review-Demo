@@ -24,14 +24,13 @@ public final class MainActivity extends Activity {
     private static final String APP_ROOT = APP_ORIGIN + "/";
     private static final String API_ROOT = "https://api.openai.com/";
     private static final int CAMERA_REQUEST = 7;
-    private static final int MIC_REQUEST = 8;
     private static final Map<String, String> ASSETS = new HashMap<>();
     static {
         ASSETS.put("index.html", "text/html");
         ASSETS.put("style.css", "text/css");
         ASSETS.put("coach-core.js", "application/javascript");
         ASSETS.put("paper.js", "application/javascript");
-        ASSETS.put("speech.js", "application/javascript");
+        ASSETS.put("coach-ui.js", "application/javascript");
         ASSETS.put("app.js", "application/javascript");
         ASSETS.put("manifest.webmanifest", "application/manifest+json");
         ASSETS.put("icon.png", "image/png");
@@ -39,7 +38,6 @@ public final class MainActivity extends Activity {
 
     private WebView webView;
     private PermissionRequest pendingCamera;
-    private PermissionRequest pendingMic;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -96,68 +94,42 @@ public final class MainActivity extends Activity {
                 if (request == pendingCamera) {
                     pendingCamera = null;
                 }
-                if (request == pendingMic) {
-                    pendingMic = null;
-                }
             }
         });
         setContentView(webView);
         webView.loadUrl(APP_ROOT + "index.html");
     }
 
-    // Only the app's own page may ask, and only for the camera alone (paper) or the microphone
-    // alone (speech). Any other request, including camera and microphone together, is denied.
+    // Writing app: only the camera is ever granted, and only to the app's own page.
+    // Microphone requests, alone or together with the camera, are denied.
     private void handlePermission(PermissionRequest request) {
         String origin = request.getOrigin() == null ? "" : request.getOrigin().toString();
         boolean ownPage = origin.startsWith(APP_ORIGIN);
-        String[] resources = request.getResources();
-        boolean cameraOnly = Arrays.equals(resources, new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
-        boolean micOnly = Arrays.equals(resources, new String[] { PermissionRequest.RESOURCE_AUDIO_CAPTURE });
-        if (!ownPage || !(cameraOnly || micOnly)) {
+        boolean cameraOnly = Arrays.equals(request.getResources(), new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+        if (!ownPage || !cameraOnly) {
             request.deny();
             return;
         }
-        String permission = cameraOnly ? Manifest.permission.CAMERA : Manifest.permission.RECORD_AUDIO;
-        String resource = cameraOnly ? PermissionRequest.RESOURCE_VIDEO_CAPTURE : PermissionRequest.RESOURCE_AUDIO_CAPTURE;
-        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
-            request.grant(new String[] { resource });
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            request.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
             return;
         }
-        if (cameraOnly) {
-            if (pendingCamera != null) {
-                pendingCamera.deny();
-            }
-            pendingCamera = request;
-            requestPermissions(new String[] { permission }, CAMERA_REQUEST);
-        } else {
-            if (pendingMic != null) {
-                pendingMic.deny();
-            }
-            pendingMic = request;
-            requestPermissions(new String[] { permission }, MIC_REQUEST);
+        if (pendingCamera != null) {
+            pendingCamera.deny();
         }
+        pendingCamera = request;
+        requestPermissions(new String[] { Manifest.permission.CAMERA }, CAMERA_REQUEST);
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        PermissionRequest request;
-        String resource;
-        if (requestCode == CAMERA_REQUEST) {
-            request = pendingCamera;
-            pendingCamera = null;
-            resource = PermissionRequest.RESOURCE_VIDEO_CAPTURE;
-        } else if (requestCode == MIC_REQUEST) {
-            request = pendingMic;
-            pendingMic = null;
-            resource = PermissionRequest.RESOURCE_AUDIO_CAPTURE;
-        } else {
+        if (requestCode != CAMERA_REQUEST || pendingCamera == null) {
             return;
         }
-        if (request == null) {
-            return;
-        }
+        PermissionRequest request = pendingCamera;
+        pendingCamera = null;
         if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            request.grant(new String[] { resource });
+            request.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
         } else {
             request.deny();
         }
@@ -178,7 +150,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onPause() {
         if (webView != null) {
-            // Close the camera and microphone before the app leaves the screen.
+            // Close the camera before the app leaves the screen.
             webView.evaluateJavascript("window.CoachApp && window.CoachApp.pause && window.CoachApp.pause()", null);
             webView.onPause();
         }
