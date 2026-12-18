@@ -58,6 +58,55 @@
     return { type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(json) }] };
   }
 
+  // Replaces the device camera with a canvas. facing sets what the track reports.
+  function fakeCamera(w, d, width, height, facing) {
+    const constraints = [];
+    const canvas = d.createElement("canvas");
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, width, height);
+    const stream = canvas.captureStream(4);
+    if (facing) stream.getVideoTracks().forEach(track => { track.getSettings = () => ({ facingMode: facing }); });
+    const devices = { getUserMedia: async c => { constraints.push(JSON.parse(JSON.stringify(c))); return stream; } };
+    Object.defineProperty(w.navigator, "mediaDevices", { configurable: true, value: devices });
+    const video = d.getElementById("preview");
+    Object.defineProperty(video, "videoWidth", { configurable: true, get: () => width });
+    Object.defineProperty(video, "videoHeight", { configurable: true, get: () => height });
+    video.play = () => Promise.resolve();
+    if (!w.realCreateCapture) w.realCreateCapture = w.PaperCapture.createCapture;
+    w.PaperCapture.createCapture = options => w.realCreateCapture(Object.assign({}, options, { source: canvas }));
+    return { canvas, ctx, constraints, stream };
+  }
+
+  async function brightness(url, x, y) {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    const data = context.getImageData(x, y, 1, 1).data;
+    return (data[0] + data[1] + data[2]) / 3;
+  }
+
+  // A desk with a sheet of paper, small 12 px handwriting and an optional hand.
+  function paperScene(ctx, words, handX) {
+    ctx.fillStyle = "#8c7f70"; ctx.fillRect(0, 0, 1280, 720);
+    ctx.fillStyle = "#eeebe4"; ctx.fillRect(200, 120, 880, 520);
+    ctx.fillStyle = "#222"; ctx.font = "12px 'Malgun Gothic', sans-serif";
+    words.forEach(word => ctx.fillText(word.text, word.x, 300));
+    if (handX != null) { ctx.fillStyle = "#c89f84"; ctx.fillRect(handX, 260, 300, 200); }
+  }
+
+  // The hand comes in, the words appear, the hand leaves, then a quiet wait.
+  async function writeBout(ctx, before, after) {
+    for (const x of [420, 390, 360]) { paperScene(ctx, before, x); await sleep(250); }
+    for (const x of [330, 360, 390]) { paperScene(ctx, after, x); await sleep(250); }
+    paperScene(ctx, after, null);
+    await sleep(3000);
+  }
+
   function outputsOf(body, type) {
     return body.input.filter(item => item.type === type);
   }
@@ -296,20 +345,7 @@
 
   await test("추가: 종이 쓰기는 마이크 없이 카메라만 쓰고, 멈추면 검토 배너, 확인 후 질문은 한 번에 하나", async () => {
     const { w, d } = await loadApp();
-    const constraints = [];
-    const canvas = d.createElement("canvas");
-    canvas.width = 640; canvas.height = 480;
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, 640, 480);
-    const fakeStream = canvas.captureStream(4);
-    const devices = { getUserMedia: async c => { constraints.push(JSON.parse(JSON.stringify(c))); return fakeStream; } };
-    Object.defineProperty(w.navigator, "mediaDevices", { configurable: true, value: devices });
-    const video = d.getElementById("preview");
-    Object.defineProperty(video, "videoWidth", { configurable: true, get: () => 640 });
-    Object.defineProperty(video, "videoHeight", { configurable: true, get: () => 480 });
-    video.play = () => Promise.resolve();
-    const realCreate = w.PaperCapture.createCapture;
-    w.PaperCapture.createCapture = options => realCreate(Object.assign({}, options, { source: canvas }));
+    const { ctx, constraints, stream: fakeStream } = fakeCamera(w, d, 640, 480);
 
     const bodies = [];
     w.fetch = async (url, init) => {
@@ -328,6 +364,7 @@
     d.getElementById("cameraOn").click();
     await waitFor(() => !d.getElementById("paperLive").hidden && w.CoachApp.capture && w.CoachApp.capture.running, 5000, "촬영 시작");
     assert(constraints.length === 1 && constraints[0].audio === false && constraints[0].video, "카메라 요청이 오디오 없이 나가지 않았어요: " + JSON.stringify(constraints));
+    assert(constraints[0].video.facingMode.ideal === "user" && w.CoachApp.capture.rotated, "기본 앞 카메라 화면을 뒤집지 않았어요.");
     assert(!d.getElementById("cropBox") && !d.getElementById("cropCheck"), "자르기 틀이 남아 있어요.");
     await sleep(1000);
     for (let i = 0; i < 8; i++) {
@@ -363,6 +400,95 @@
     assert(!d.getElementById("askQuestion").disabled, "질문을 닫은 뒤에도 받을 수 없어요.");
     d.getElementById("cameraOff").click();
     assert(fakeStream.getTracks().every(track => track.readyState === "ended"), "카메라가 꺼지지 않았어요.");
+  });
+
+  await test("추가: 앞 카메라 화면은 180° 돌려 저장하고, 뒤 카메라 화면은 그대로 둔다", async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 320; canvas.height = 240;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, 320, 240);
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, 80, 60);
+    for (const rotate of [true, false]) {
+      const capture = Paper.createCapture({ source: canvas, getCrop: () => ({ x: 0, y: 0, width: 320, height: 240 }), store: Core.createSegmentStore(), rotate });
+      const url = capture.finalSegment().frames[0].url;
+      const topLeft = await brightness(url, 20, 20);
+      const bottomRight = await brightness(url, 300, 220);
+      if (rotate) assert(topLeft > 200 && bottomRight < 60, "앞 카메라 프레임이 돌아가지 않았어요: " + topLeft + ", " + bottomRight);
+      else assert(topLeft < 60 && bottomRight > 200, "뒤 카메라 프레임이 돌아갔어요: " + topLeft + ", " + bottomRight);
+    }
+
+    const { w, d } = await loadApp();
+    const preview = d.getElementById("preview");
+    const front = fakeCamera(w, d, 640, 480);
+    d.getElementById("tab-paper").click();
+    assert(d.querySelector('input[name="facing"]:checked').value === "user", "기본 카메라가 앞 카메라가 아니에요.");
+    d.getElementById("cameraOn").click();
+    await waitFor(() => w.CoachApp.capture && w.CoachApp.capture.running, 5000, "앞 카메라 촬영 시작");
+    assert(front.constraints[0].video.facingMode.ideal === "user" && front.constraints[0].audio === false, "앞 카메라를 오디오 없이 요청하지 않았어요.");
+    assert(w.CoachApp.capture.rotated && preview.classList.contains("rotated"), "앞 카메라 화면을 뒤집지 않았어요.");
+    d.getElementById("cameraOff").click();
+    assert(!preview.classList.contains("rotated"), "촬영을 멈춘 뒤에도 화면이 뒤집혀 있어요.");
+
+    const rear = fakeCamera(w, d, 640, 480, "environment");
+    d.querySelector('input[name="facing"][value="environment"]').click();
+    d.getElementById("cameraOn").click();
+    await waitFor(() => w.CoachApp.capture && w.CoachApp.capture.running, 5000, "뒤 카메라 촬영 시작");
+    assert(rear.constraints[0].video.facingMode.ideal === "environment", "뒤 카메라를 요청하지 않았어요.");
+    assert(!w.CoachApp.capture.rotated && !preview.classList.contains("rotated"), "뒤 카메라 화면을 뒤집었어요.");
+    d.getElementById("cameraOff").click();
+  });
+
+  await test("추가: 넓은 화면 속 작은 손글씨 세 글자도 구간으로 남고, 한 글자씩 나눠 쓴 글은 모아서 본다", async () => {
+    const run = async bouts => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1280; canvas.height = 720;
+      const ctx = canvas.getContext("2d");
+      paperScene(ctx, [], null);
+      const segments = [];
+      const capture = Paper.createCapture({ source: canvas, getCrop: () => ({ x: 0, y: 0, width: 1280, height: 720 }), store: Core.createSegmentStore(), onSegment: seg => segments.push(seg) });
+      capture.start();
+      await sleep(1000);
+      const counts = [];
+      let words = [];
+      for (const bout of bouts) {
+        const next = words.concat(bout);
+        await writeBout(ctx, words, next);
+        words = next;
+        counts.push(segments.length);
+      }
+      capture.stop();
+      return counts;
+    };
+    const once = await run([[{ text: "폭염의", x: 270 }]]);
+    assert(once[0] === 1, "작은 글씨 세 글자를 쓴 구간이 남지 않았어요: " + once);
+    const split = await run([[{ text: "폭", x: 270 }], [{ text: "염", x: 284 }]]);
+    assert(split[0] === 0, "한 글자만으로 구간이 남았어요. 모아 보기를 확인할 수 없어요: " + split);
+    assert(split[1] === 1, "한 글자씩 나눠 쓴 글이 모이지 않았어요: " + split);
+  });
+
+  await test("추가: 종이에서 손만 움직이고 남은 구간이 없어도 20초 조용하면 검토 배너가 뜬다", async () => {
+    const { w, d } = await loadApp();
+    const { ctx } = fakeCamera(w, d, 640, 480);
+    const banner = d.getElementById("reviewBanner");
+    d.getElementById("tab-paper").click();
+    d.getElementById("cameraOn").click();
+    await waitFor(() => w.CoachApp.capture && w.CoachApp.capture.running, 5000, "촬영 시작");
+    await sleep(1000);
+    for (const x of [100, 160, 220, 280]) {
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, 640, 480);
+      ctx.fillStyle = "#888"; ctx.fillRect(x, 120, 200, 200);
+      await sleep(250);
+    }
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, 640, 480);
+    const stoppedAt = Date.now();
+    await sleep(15000);
+    assert(w.CoachApp.segments.size === 0, "손만 지나갔는데 구간이 남았어요.");
+    assert(banner.hidden, "20초가 지나기 전에 배너가 떴어요.");
+    await waitFor(() => !banner.hidden, 8000, "손이 멈춘 뒤 검토 배너");
+    assert(Date.now() - stoppedAt >= 19000, "배너가 너무 일찍 떴어요.");
+    d.getElementById("reviewNo").click();
+    assert(banner.hidden, "계속 쓴다고 고른 뒤에도 배너가 남았어요.");
+    d.getElementById("cameraOff").click();
   });
 
   await test("추가: 키보드로 쓰다 20초 멈추면 검토 배너가 뜨고, 배너는 글쓰기를 막지 않는다", async () => {

@@ -3,8 +3,8 @@
   [Parameter(Mandatory=$true)][string]$BuildTools,
   [Parameter(Mandatory=$true)][string]$AndroidJar,
   [Parameter(Mandatory=$true)][string]$Work,
-  [int]$VersionCode = 4,
-  [string]$VersionName = '0.4.0'
+  [int]$VersionCode = 5,
+  [string]$VersionName = '0.5.0'
 )
 
 $ErrorActionPreference = 'Stop'

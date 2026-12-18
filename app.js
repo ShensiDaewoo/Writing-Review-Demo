@@ -183,15 +183,17 @@
       + (aiOn() ? "" : " AI 분석이 꺼져 있어 힌트는 뜨지 않아요.");
   }
 
-  function startCapture() {
+  function startCapture(rotate) {
     capture = Paper.createCapture({
       source: preview,
       getCrop: () => ({ x: 0, y: 0, width: preview.videoWidth, height: preview.videoHeight }),
       store: state.segments,
-      onActivity: () => noteActivity("paper", false),
+      rotate,
+      // Any hand movement counts, so the review banner can appear even when
+      // the change was too small to keep as a segment.
+      onActivity: () => noteActivity("paper", true),
       onSegment: segment => {
         updatePaperStatus();
-        noteActivity("paper", true);
         if (aiOn()) hintQueue.push({ assignment: assignment(), text: "", segmentId: segment.id });
       }
     });
@@ -200,15 +202,21 @@
     statusTimer = setInterval(updatePaperStatus, 5000);
   }
 
+  function chosenFacing() {
+    const picked = document.querySelector('input[name="facing"]:checked');
+    return picked ? picked.value : "user";
+  }
+
   $("cameraOn").addEventListener("click", async () => {
     const devices = navigator.mediaDevices;
     if (!devices || typeof devices.getUserMedia !== "function") {
       alert("이 브라우저에서는 카메라를 쓸 수 없어요. 키보드로 쓰기나 기기 없이 쓰기를 이용해 주세요.");
       return;
     }
+    const facing = chosenFacing();
     try {
       stream = await devices.getUserMedia({
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         audio: false
       });
     } catch (error) {
@@ -216,13 +224,19 @@
       return;
     }
     stream.getAudioTracks().forEach(track => { track.stop(); stream.removeTrack(track); });
+    // Trust the camera the device actually gave us; fall back to the choice.
+    const track = stream.getVideoTracks()[0];
+    const settings = track && typeof track.getSettings === "function" ? track.getSettings() : {};
+    const actual = settings.facingMode === "user" || settings.facingMode === "environment" ? settings.facingMode : facing;
+    const rotate = actual === "user";
+    preview.classList.toggle("rotated", rotate);
     $("paperSetup").hidden = true;
     $("paperLive").hidden = false;
     preview.srcObject = stream;
     try { await preview.play(); } catch (error) { /* autoplay is allowed for muted video */ }
     if (!preview.videoWidth) await new Promise(resolve => preview.addEventListener("loadedmetadata", resolve, { once: true }));
     if (!stream) return;
-    startCapture();
+    startCapture(rotate);
   });
 
   function stopCamera() {
@@ -232,6 +246,7 @@
     if (stream) stream.getTracks().forEach(track => track.stop());
     stream = null;
     preview.srcObject = null;
+    preview.classList.remove("rotated");
     $("paperSetup").hidden = false;
     $("paperLive").hidden = true;
     if (idle.source === "paper") resetIdle();

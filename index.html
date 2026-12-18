@@ -57,9 +57,15 @@
       <div id="paperSetup">
         <ol class="steps">
           <li>기기를 세워 종이를 비춰요. 소리는 녹음하지 않고 마이크도 쓰지 않아요.</li>
-          <li>종이와 쓰는 손만 화면에 들어오게 대 주세요. 얼굴이나 주변이 보이면 기기 각도를 바꿔요.</li>
+          <li>종이와 쓰는 손만 화면에 들어오게 대 주세요. 앞 카메라는 얼굴이 찍히기 쉬우니 기기를 종이 쪽으로 숙여 주세요. 얼굴이나 주변이 보이면 기기 각도를 바꿔요.</li>
           <li>카메라를 켜면 바로 살펴보기 시작해요. 그대로 쓰기만 하면 돼요.</li>
         </ol>
+        <fieldset class="choice">
+          <legend>쓸 카메라</legend>
+          <label><input type="radio" name="facing" value="user" checked> 앞 카메라(화면 쪽)</label>
+          <label><input type="radio" name="facing" value="environment"> 뒤 카메라</label>
+        </fieldset>
+        <p class="note">앞 카메라로 비추면 글이 거꾸로 찍혀서, 화면을 저절로 뒤집어 글이 바로 보이게 해요.</p>
         <button id="cameraOn" type="button">카메라 켜기</button>
       </div>
       <div id="paperLive" hidden>
