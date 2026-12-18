@@ -1,0 +1,5 @@
+*.idsig
+*.p12
+*.keystore
+*.jks
+*.apk

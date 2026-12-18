@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>QR 인식 확인</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="jsQR.js"></script>
+  <script defer src="qr-scan.js"></script>
+</head>
+<body>
+  <header><div class="brand">글 다시 보기</div><p>설치용 QR 코드 인식 확인</p></header>
+  <main><section class="panel">
+    <h1>다른 기기에 띄운 QR 코드를 카메라에 비춰 주세요</h1>
+    <p><button id="start" type="button">카메라 켜기</button> <button id="stop" type="button" disabled>카메라 끄기</button></p>
+    <video id="video" playsinline muted style="width:100%;max-width:640px;background:#111;border-radius:8px"></video>
+    <canvas id="frame" hidden></canvas>
+    <p id="status" aria-live="polite">카메라가 꺼져 있습니다.</p>
+    <p id="result"></p>
+    <div class="notice">이 화면은 설치용 QR 코드가 읽히는지 확인하는 도구입니다. 영상은 이 브라우저 안에서만 처리하며 저장하거나 보내지 않습니다. 소리는 사용하지 않습니다. 확인이 끝나면 카메라를 꺼 주세요.</div>
+  </section></main>
+</body>
+</html>

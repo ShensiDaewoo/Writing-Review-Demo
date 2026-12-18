@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#243e78">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="글 다시 보기">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>글 다시 보기</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="review.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">글 다시 보기</div>
+    <p>내가 고친 글을 살펴보고 생각을 이어 가요.</p>
+  </header>
+  <main>
+    <div class="demo-warning" role="note">시연용입니다. 종이 촬영과 손글씨 분석은 아직 사용할 수 없습니다. 실제 학생 글은 입력하지 마세요.</div>
+    <nav aria-label="글쓰기 방법">
+      <button type="button" class="tab active" data-panel="keyboard" aria-pressed="true">키보드로 쓰기</button>
+      <button type="button" class="tab" data-panel="paper" aria-pressed="false">종이에 쓰기</button>
+      <button type="button" class="tab" data-panel="no-device" aria-pressed="false">기기 없이 쓰기</button>
+    </nav>
+    <section id="keyboard" class="panel">
+      <div class="layout">
+        <div>
+          <div class="section-title"><span class="step">01</span><div><h1>내 글 쓰기</h1><p>글을 쓰고 고친 뒤 다시 볼 수 있어요.</p></div></div>
+          <label for="writing">과제 편집기</label>
+          <textarea id="writing" rows="12" placeholder="여기에 글을 써 보세요."></textarea>
+          <div class="bar"><span id="history-status" class="muted" role="status">변경 이력이 아직 없어요.</span><button id="review-button" type="button" class="primary">다시 보기</button></div>
+          <p class="hint">글과 변경 이력은 이 화면에만 남으며, 화면을 닫으면 사라져요.</p>
+        </div>
+        <aside>
+          <div class="section-title"><span class="step">02</span><div><h2>고친 내용 보기</h2><p>결과를 살펴보고 직접 고칠 수 있어요.</p></div></div>
+          <label for="revision">살펴볼 변경</label>
+          <select id="revision"><option value="">변경 이력이 없어요</option></select>
+          <div id="review-empty" class="empty">글을 고친 후 ‘다시 보기’를 눌러 주세요.</div>
+          <div id="review-result" hidden>
+            <label for="before">처음 쓴 말</label>
+            <textarea id="before" rows="3"></textarea>
+            <label for="changes">바뀐 부분</label>
+            <textarea id="changes" rows="4"></textarea>
+            <label for="after">바뀐 말</label>
+            <textarea id="after" rows="3"></textarea>
+            <div class="bar"><button id="discard" type="button" class="secondary">버리기</button><button id="confirm" type="button" class="primary">확인했어요</button></div>
+          </div>
+          <p id="review-status" class="hint" role="status" aria-live="polite"></p>
+        </aside>
+      </div>
+      <section class="relation">
+        <div class="section-title"><span class="step">03</span><div><h2>주장과 표를 함께 보기</h2><p>글에서 주장 문장을 선택하고, 관련 있는 표의 칸을 골라요.</p></div></div>
+        <button id="choose-claim" type="button" class="secondary">편집기에서 선택한 문장 가져오기</button>
+        <p id="claim-display" class="selection">선택한 문장이 없어요.</p>
+        <p class="hint">표에 내용을 직접 입력한 뒤 칸을 선택해 주세요.</p>
+        <div class="table-wrap">
+          <table><caption>주장의 근거로 살펴볼 표</caption><tbody>
+            <tr><td><input aria-label="1행 1열 내용"><button type="button" class="cell-choice" aria-label="1행 1열 선택">선택</button></td><td><input aria-label="1행 2열 내용"><button type="button" class="cell-choice" aria-label="1행 2열 선택">선택</button></td><td><input aria-label="1행 3열 내용"><button type="button" class="cell-choice" aria-label="1행 3열 선택">선택</button></td></tr>
+            <tr><td><input aria-label="2행 1열 내용"><button type="button" class="cell-choice" aria-label="2행 1열 선택">선택</button></td><td><input aria-label="2행 2열 내용"><button type="button" class="cell-choice" aria-label="2행 2열 선택">선택</button></td><td><input aria-label="2행 3열 내용"><button type="button" class="cell-choice" aria-label="2행 3열 선택">선택</button></td></tr>
+            <tr><td><input aria-label="3행 1열 내용"><button type="button" class="cell-choice" aria-label="3행 1열 선택">선택</button></td><td><input aria-label="3행 2열 내용"><button type="button" class="cell-choice" aria-label="3행 2열 선택">선택</button></td><td><input aria-label="3행 3열 내용"><button type="button" class="cell-choice" aria-label="3행 3열 선택">선택</button></td></tr>
+          </tbody></table>
+        </div>
+        <div class="pair"><div><strong>선택한 문장</strong><p id="pair-claim">아직 선택하지 않았어요.</p></div><div><strong>선택한 칸</strong><p id="pair-cell">아직 선택하지 않았어요.</p></div></div>
+        <button id="question-button" type="button" class="primary" disabled>질문 하나 보기</button>
+        <p id="question" class="question" role="status" hidden></p>
+        <p class="hint">고친 내용을 확인한 뒤 질문을 요청할 수 있어요.</p>
+      </section>
+    </section>
+    <section id="paper" class="panel" hidden>
+      <div class="section-title"><span class="step">01</span><div><h1>종이에 쓰기</h1><p>촬영 기능은 아직 사용할 수 없어요.</p></div></div>
+      <div class="notice">얼굴이나 주변이 촬영되지 않도록 하는 장치와 임시 영상의 삭제 조건을 확인하기 전까지 촬영과 영상 분석을 시작하지 않습니다.</div>
+    </section>
+    <section id="no-device" class="panel" hidden>
+      <div class="section-title"><span class="step">01</span><div><h1>기기 없이 쓰기</h1><p>종이에서 직접 고친 내용을 살펴보세요.</p></div></div>
+      <div class="notice">지울 말에 한 줄을 긋고, 옆에 고쳐 쓸 말을 적어 보세요.</div>
+    </section>
+  </main>
+</body>
+</html>
